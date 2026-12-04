@@ -1,0 +1,38 @@
+{
+  "run_date": "2026-12-04",
+  "host": "Windows PowerShell with Docker Desktop Linux containers",
+  "compose_project": "secura-cleancheck-20261204",
+  "wsl2_check": {
+    "host_shell": "Ubuntu WSL2",
+    "docker_engine": "Docker Desktop Linux engine",
+    "compose_project": "secura-cleancheck-wsl-20261204",
+    "database_volume": "fresh and isolated",
+    "runtime_credentials_and_signing_key": "reused from the Windows clean-install run",
+    "alembic_revision": "a981f71c5d30",
+    "api_readiness_https": "passed: HTTP 200, database ready",
+    "web_root_https": "passed: HTTP 200",
+    "api_end_to_end_smoke": "passed",
+    "official_nlip_client_https_discovery": "passed",
+    "cleanup": "containers, networks, and volumes removed"
+  },
+  "fresh_postgresql_volume": true,
+  "alembic_revision": "a981f71c5d30",
+  "api_readiness_https": "passed: HTTP 200, database ready",
+  "web_root_https": "passed: HTTP 200",
+  "api_end_to_end_smoke": "passed: delegated payment and invoice; admin vendor and invoice management; immutable document history and sharing; audit integrity; budget conservation; approval; signed payment and reversal receipts; retry; revocation; balanced journal",
+  "official_nlip_client": {
+    "status": "passed",
+    "repository": "https://github.com/nlip-project/nlip_client",
+    "commit": "b91edb72a387882ecdc912d5949e707d4727b203",
+    "version": "0.1.0",
+    "https_certificate_verification": "passed",
+    "action_count": 19,
+    "conversation_token_echo": true,
+    "authenticated_protected_action": "not tested"
+  },
+  "cleanup": "both isolated projects' containers, networks, and volumes removed after verification; generated host runtime files remain at %LOCALAPPDATA%/Secura/clean-install-check-20261204 for local cleanup and are not checked into the repository",
+  "limitations": [
+    "The WSL2 run used the Windows-backed Local AppData runtime and Docker Desktop Linux engine; a native Linux or macOS Docker host has not been tested.",
+    "The official NLIP client check covers public discovery; authenticated protected-action interoperability remains open."
+  ]
+}

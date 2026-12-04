@@ -1,0 +1,22 @@
+FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/home/secura
+
+WORKDIR /app
+
+RUN groupadd --system --gid 10001 secura \
+    && useradd --system --uid 10001 --gid secura --create-home secura
+
+COPY --chown=secura:secura requirements.txt requirements.lock.txt ./
+RUN python -m pip install --no-cache-dir --require-hashes -r requirements.lock.txt
+
+COPY --chown=secura:secura . /app
+RUN python -m pip install --no-cache-dir --no-deps --no-build-isolation .
+
+USER secura
+EXPOSE 8000
+
+CMD ["python", "-m", "uvicorn", "secura.api:app", "--host", "0.0.0.0", "--port", "8000"]
+

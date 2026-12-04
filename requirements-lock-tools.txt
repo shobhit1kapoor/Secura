@@ -1,0 +1,2 @@
+# Install only in the disposable environment used to regenerate requirements.lock.txt.
+pip-tools==7.7.0

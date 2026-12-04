@@ -1,0 +1,19 @@
+services:
+  secura-postgres:
+    image: postgres:17.6
+    environment:
+      POSTGRES_DB: secura_demo
+      POSTGRES_USER: secura
+      POSTGRES_PASSWORD: secura-local-only
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - secura-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U secura -d secura_demo"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+volumes:
+  secura-postgres-data:

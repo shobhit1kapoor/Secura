@@ -1,0 +1,19 @@
+{$SECURA_HOST:localhost}, secura-proxy {
+    tls internal
+    encode zstd gzip
+
+    header {
+        Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self' data: https://fonts.gstatic.com; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+        Permissions-Policy "camera=(), geolocation=(), microphone=()"
+        Referrer-Policy "no-referrer"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+    }
+
+    @secura_backend path /api/* /nlip /nlip/* /health /ready /docs* /openapi.json /redoc*
+    reverse_proxy @secura_backend secura-admission:8081 {
+        header_up X-Secura-Client-IP {http.request.remote.host}
+    }
+    reverse_proxy secura-web:8080
+}
+

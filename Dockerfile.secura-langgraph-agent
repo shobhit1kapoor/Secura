@@ -1,0 +1,20 @@
+FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/tmp \
+    PYTHONPATH=/app
+
+RUN groupadd --system --gid 10004 secura-langgraph \
+    && useradd --system --uid 10004 --gid secura-langgraph --no-create-home secura-langgraph
+WORKDIR /app
+COPY --chown=secura-langgraph:secura-langgraph src/secura/client.py /app/secura/client.py
+COPY --chown=secura-langgraph:secura-langgraph agent/secura_agent_runtime.py /app/agent/secura_agent_runtime.py
+COPY --chown=secura-langgraph:secura-langgraph agent/secura_langgraph_demo_agent.py /app/agent/secura_langgraph_demo_agent.py
+COPY --chown=secura-langgraph:secura-langgraph agent/secura_isolation_probe.py /app/secura_isolation_probe.py
+COPY --chown=secura-langgraph:secura-langgraph integrations/__init__.py /app/integrations/__init__.py
+COPY --chown=secura-langgraph:secura-langgraph integrations/secura_agent_tools.py /app/integrations/secura_agent_tools.py
+COPY --chown=secura-langgraph:secura-langgraph integrations/langgraph/ /app/integrations/langgraph/
+RUN pip install --no-cache-dir -r /app/integrations/langgraph/requirements.lock.txt
+USER 10004:10004
+CMD ["python", "-m", "agent.secura_langgraph_demo_agent"]

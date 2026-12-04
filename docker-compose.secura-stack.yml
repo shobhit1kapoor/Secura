@@ -1,0 +1,380 @@
+name: secura-runtime
+
+services:
+  secura-postgres:
+    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: secura_demo
+      POSTGRES_USER: secura
+      POSTGRES_PASSWORD_FILE: /run/secrets/secura_postgres_password
+    secrets:
+      - secura_postgres_password
+    volumes:
+      - secura-postgres-data:/var/lib/postgresql/data
+    networks:
+      - secura-backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U secura -d secura_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    mem_limit: 1g
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+
+  secura-migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-api
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      SECURA_DATABASE_URL_FILE: /run/secrets/secura_database_url
+    secrets:
+      - secura_database_url
+    depends_on:
+      secura-postgres:
+        condition: service_healthy
+    networks:
+      - secura-backend
+    mem_limit: 768m
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+
+  secura-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-api
+    restart: unless-stopped
+    environment:
+      SECURA_DATABASE_URL_FILE: /run/secrets/secura_database_url
+      SECURA_SIGNING_KEY_PATH: /var/lib/secura/signing/secura-ed25519.key
+      SECURA_VERIFICATION_KEYS_DIR: /var/lib/secura/verification-keys
+      SECURA_BOOTSTRAP_ENABLED: "0"
+      SECURA_REQUIRE_RECOVERY_EPOCH: "1"
+      SECURA_DEPLOYMENT_EPOCH_FILE: /var/lib/secura/recovery/deployment-epoch.json
+    secrets:
+      - secura_database_url
+    volumes:
+      - type: bind
+        source: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/signing
+        target: /var/lib/secura/signing
+      - type: bind
+        source: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/verification-keys
+        target: /var/lib/secura/verification-keys
+      - type: bind
+        source: ${SECURA_RECOVERY_STATE_HOST_DIR:?Run scripts/compose_secura.ps1 up first}
+        target: /var/lib/secura/recovery
+        read_only: true
+    depends_on:
+      secura-migrate:
+        condition: service_completed_successfully
+    networks:
+      - secura-backend
+      - secura-edge
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 15s
+
+  secura-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-web
+    restart: unless-stopped
+    networks:
+      - secura-edge
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  secura-admission:
+    image: nginx:1.30.6-alpine3.24@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a
+    restart: unless-stopped
+    user: "101:101"
+    volumes:
+      - ./deploy/secura/nginx-admission.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      secura-api:
+        condition: service_healthy
+    networks:
+      - secura-edge
+    expose:
+      - "8081"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 5s
+
+  secura-proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      SECURA_HOST: localhost
+    ports:
+      - "127.0.0.1:${SECURA_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./deploy/secura/Caddyfile:/etc/caddy/Caddyfile:ro
+      - secura-caddy-data:/data
+      - secura-caddy-config:/config
+    depends_on:
+      secura-admission:
+        condition: service_healthy
+      secura-web:
+        condition: service_healthy
+    networks:
+      - secura-edge
+      - secura-ingress
+      - secura-agent-egress
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --insecure --resolve localhost:443:127.0.0.1 https://localhost/ready >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 10s
+
+  secura-demo-agent:
+    profiles: ["agent-demo"]
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-agent
+    environment:
+      SECURA_API_BASE_URL: https://secura-proxy
+      SECURA_AGENT_TOKEN_FILE: /run/secrets/secura_agent_token
+      SECURA_CA_BUNDLE: /run/secrets/secura_proxy_root
+    secrets:
+      - secura_agent_token
+      - secura_proxy_root
+    depends_on:
+      secura-proxy:
+        condition: service_healthy
+    networks:
+      - secura-agent-egress
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    command: ["python", "-m", "secura_demo_agent"]
+
+  secura-ag2-agent:
+    profiles: ["framework-agents"]
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-ag2-agent
+    environment:
+      SECURA_API_BASE_URL: https://secura-proxy
+      SECURA_AGENT_TOKEN_FILE: /run/secrets/secura_agent_token
+      SECURA_CA_BUNDLE: /run/secrets/secura_proxy_root
+    secrets:
+      - secura_agent_token
+      - secura_proxy_root
+    depends_on:
+      secura-proxy:
+        condition: service_healthy
+    networks:
+      - secura-agent-egress
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 128
+    command: ["python", "-m", "agent.secura_ag2_demo_agent"]
+
+  secura-langgraph-agent:
+    profiles: ["framework-agents"]
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-langgraph-agent
+    environment:
+      SECURA_API_BASE_URL: https://secura-proxy
+      SECURA_AGENT_TOKEN_FILE: /run/secrets/secura_agent_token
+      SECURA_CA_BUNDLE: /run/secrets/secura_proxy_root
+    secrets:
+      - secura_agent_token
+      - secura_proxy_root
+    depends_on:
+      secura-proxy:
+        condition: service_healthy
+    networks:
+      - secura-agent-egress
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 128
+    command: ["python", "-m", "agent.secura_langgraph_demo_agent"]
+
+  secura-evaluation:
+    profiles: ["evaluation"]
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-api
+    environment:
+      SECURA_DATABASE_URL_FILE: /run/secrets/secura_database_url
+      SECURA_SIGNING_KEY_PATH: /var/lib/secura/signing/secura-ed25519.key
+      SECURA_VERIFICATION_KEYS_DIR: /var/lib/secura/verification-keys
+      SECURA_API_BASE_URL: https://secura-proxy
+      SECURA_CA_BUNDLE: /run/secrets/secura_proxy_root
+      REQUESTS_CA_BUNDLE: /run/secrets/secura_proxy_root
+      SECURA_EVAL_REPORT_DIR: /reports
+    secrets:
+      - secura_database_url
+      - secura_proxy_root
+    volumes:
+      - type: bind
+        source: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/signing
+        target: /var/lib/secura/signing
+        read_only: true
+      - type: bind
+        source: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/verification-keys
+        target: /var/lib/secura/verification-keys
+      - type: bind
+        source: ${SECURA_EVAL_HOST_DIR:?Run scripts/compose_secura.ps1 evaluate-core first}/reports
+        target: /reports
+    depends_on:
+      secura-proxy:
+        condition: service_healthy
+    networks:
+      - secura-backend
+      - secura-agent-egress
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 128
+    command: ["python", "scripts/evaluate_secura_core.py"]
+
+  secura-recovery:
+    profiles: ["recovery"]
+    build:
+      context: .
+      dockerfile: Dockerfile.secura-api
+    environment:
+      SECURA_DATABASE_URL_FILE: /run/secrets/secura_database_url
+      SECURA_SIGNING_KEY_PATH: /var/lib/secura/signing/secura-ed25519.key
+      SECURA_VERIFICATION_KEYS_DIR: /var/lib/secura/verification-keys
+      SECURA_DEPLOYMENT_EPOCH_FILE: /recovery/deployment-epoch.json
+      SECURA_RECOVERY_WORK_DIR: /recovery-work
+    secrets:
+      - secura_database_url
+    volumes:
+      - type: bind
+        source: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/signing
+        target: /var/lib/secura/signing
+        read_only: true
+      - type: bind
+        source: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/verification-keys
+        target: /var/lib/secura/verification-keys
+        read_only: true
+      - type: bind
+        source: ${SECURA_RECOVERY_STATE_HOST_DIR:?Run scripts/compose_secura.ps1 up first}
+        target: /recovery
+      - type: bind
+        source: ${SECURA_RECOVERY_WORK_HOST_DIR:?Run scripts/compose_secura.ps1 up first}
+        target: /recovery-work
+      - type: bind
+        source: ${SECURA_RECOVERY_WORK_HOST_DIR:?Run scripts/compose_secura.ps1 up first}/
+        target: /recovery/work
+    depends_on:
+      secura-postgres:
+        condition: service_healthy
+    networks:
+      - secura-backend
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 96
+    command: ["python", "scripts/advance_secura_recovery_epoch.py", "--confirm-invalidate-all-credentials"]
+
+networks:
+  secura-backend:
+    internal: true
+  secura-edge:
+    internal: true
+  secura-ingress:
+  secura-agent-egress:
+    internal: true
+
+secrets:
+  secura_postgres_password:
+    file: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/secrets/postgres_password
+  secura_database_url:
+    file: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/secrets/database_url
+  secura_agent_token:
+    file: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 seed-demo first}/secrets/demo_agent_token
+  secura_proxy_root:
+    file: ${SECURA_RUNTIME_DIR:?Run scripts/compose_secura.ps1 up first}/secura-local-root.crt
+
+volumes:
+  secura-postgres-data:
+  secura-caddy-data:
+  secura-caddy-config:
+

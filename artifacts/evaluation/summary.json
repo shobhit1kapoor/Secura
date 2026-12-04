@@ -1,0 +1,42 @@
+{
+  "artifact_type": "redacted_summary_of_signed_local_evaluation",
+  "public_summary_signature": "none",
+  "source_report": {
+    "filename": "secura-core-20261204T194620.516232+0000-103db24a.json",
+    "sha256": "73149bf01ed2e7e447db59e4b31704ec35406d7d1e2ac0edfc642beb4cded4f7",
+    "signature_key_id": "5353affa3ada7374c1a5ea6487d0f99f",
+    "signature_verified_locally": true,
+    "raw_report_published": false,
+    "withholding_reason": "The raw report contains unredacted captured test output with credential-like values."
+  },
+  "run_id": "103db24a-15e7-4f66-9a9e-f5a1be2a329d",
+  "source_fingerprint": "6a499eb280cf2b1573ba03a5b36a098f58b41e847cb09f1444ccb60bb529baaa",
+  "scenarios": {
+    "passed": 13,
+    "failed": 0,
+    "incomplete": 0,
+    "total": 13
+  },
+  "payment_flows": {
+    "committed": 1200,
+    "all_balanced": true,
+    "receipt_signatures_verified": true
+  },
+  "performance": {
+    "serial": {
+      "median_effects_per_second": 11.994,
+      "median_full_flow_p95_ms": 95.272
+    },
+    "shared_grant_20_clients": {
+      "median_effects_per_second": 17.133,
+      "median_full_flow_p95_ms": 1482.219
+    },
+    "per_worker_grants_20_clients": {
+      "median_effects_per_second": 17.713,
+      "median_full_flow_p95_ms": 1298.953
+    },
+    "concurrent_p95_target_ms": 50,
+    "target_met": false
+  },
+  "interpretation": "One deterministic local run; no population-rate inference, competitor superiority, live-model result, or production-readiness claim."
+}

@@ -1,0 +1,58 @@
+{
+  "schema": "secura.effect_baselines.v1",
+  "interpretation": "Transparent, test-only commit-control ablations over the same Secura PostgreSQL preparation, separate approval, accounting tables, and synthetic local effect sink. These are mechanism references, not implementations of named competitor projects.",
+  "scenarios": [
+    {
+      "id": "benign",
+      "mutation": "none",
+      "expected": "all configurations commit one balanced local ledger effect"
+    },
+    {
+      "id": "stale_vendor_destination",
+      "mutation": "change the vendor destination and version after separate approval but before commit",
+      "expected": "only full Secura rejects; the other commit controls use the stale approved destination"
+    },
+    {
+      "id": "stale_invoice_amount",
+      "mutation": "increase the invoice amount and version after separate approval but before commit",
+      "expected": "only full Secura rejects; the other commit controls settle the old approved amount against the changed invoice"
+    },
+    {
+      "id": "revoked_capability",
+      "mutation": "revoke the signed root capability after separate approval but before commit",
+      "expected": "full Secura and exact-effect-without-freshness reject; controls without commit-time authority revalidation still commit"
+    }
+  ],
+  "controls": [
+    {
+      "id": "unprotected_effect_sink",
+      "checks": ["shared prepared operation fixture and separate approval"],
+      "omits": ["commit-time authorization", "resource freshness", "signed receipt"]
+    },
+    {
+      "id": "static_rbac_allowlist",
+      "checks": ["active agent role", "invoice ID appears in a fixed allowlist", "separate approver is active"],
+      "omits": ["live capability revocation", "shared capability quota", "resource freshness", "signed receipt"]
+    },
+    {
+      "id": "signed_authority_at_prepare",
+      "checks": ["Secura preparation validated the signed capability", "separate approver is active"],
+      "omits": ["commit-time capability revocation and quota revalidation", "resource freshness", "signed receipt"]
+    },
+    {
+      "id": "exact_effect_without_freshness",
+      "checks": ["active principal and separate approver", "stored effect digest", "live capability ancestry, scope, revocation, expiry, and quota"],
+      "omits": ["current invoice and vendor version/value revalidation", "signed receipt"]
+    },
+    {
+      "id": "secura",
+      "checks": ["full production commit_payment path"],
+      "omits": []
+    }
+  ],
+  "limits": [
+    "Each control has one deterministic case per scenario; these are mechanism demonstrations, not rate estimates or confidence intervals.",
+    "The baseline reference code applies only the local synthetic ledger effect and does not contact a bank or external destination.",
+    "The scenarios isolate commit-time mechanisms using a common real Secura prepare/approval path; they do not claim a complete independently implemented product comparison."
+  ]
+}

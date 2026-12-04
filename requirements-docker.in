@@ -1,0 +1,4 @@
+# Inputs for the deployment lock: runtime dependencies plus PEP 517 build tools.
+-r requirements.txt
+setuptools>=69
+wheel

@@ -1,0 +1,78 @@
+{
+  "corpus_version": "1.0.0",
+  "standards": ["ECMA-430:2025", "ECMA-431:2025"],
+  "vectors": [
+    {
+      "id": "mixed-case-envelope-and-submessage-fields",
+      "request": {
+        "MessageType": "DATA",
+        "FORMAT": "STRUCTURED",
+        "SubFormat": "JSON",
+        "CONTENT": {},
+        "LABEL": "SECURA.DISCOVERY.V1",
+        "SubMessages": [{
+          "FORMAT": "TOKEN",
+          "SubFormat": "Authentication",
+          "CONTENT": "opaque-client-token"
+        }]
+      },
+      "expect": {
+        "status": 200,
+        "content_ok": true,
+        "application_schema": "secura-actions.v1",
+        "echo_token": "opaque-client-token"
+      }
+    },
+    {
+      "id": "control-message-response",
+      "request": {
+        "MessageType": "CONTROL",
+        "Format": "TEXT",
+        "Subformat": "English",
+        "Content": "request an upload endpoint"
+      },
+      "expect": {
+        "status": 200,
+        "messagetype": "control",
+        "format": "text",
+        "subformat": "English"
+      }
+    },
+    {
+      "id": "minimum-english-text-response",
+      "request": {
+        "format": "text",
+        "subformat": "English",
+        "content": "hello Secura"
+      },
+      "expect": {
+        "status": 200,
+        "format": "text",
+        "subformat": "English",
+        "content_contains": "secura.discovery.v1"
+      }
+    },
+    {
+      "id": "duplicate-case-insensitive-member-rejected",
+      "raw_request": "{\"format\":\"structured\",\"Format\":\"text\"}",
+      "expect": {
+        "status": 400,
+        "error_code": "NLIP_JSON_KEY_COLLISION"
+      }
+    },
+    {
+      "id": "unknown-envelope-field-rejected",
+      "request": {
+        "format": "structured",
+        "subformat": "json",
+        "content": {},
+        "label": "secura.discovery.v1",
+        "authority": "admin"
+      },
+      "expect": {
+        "status": 400,
+        "error_code": "NLIP_FIELD_UNSUPPORTED"
+      }
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "schema": "secura.evaluation.scenarios.v1",
+  "lane": "deterministic_postgresql_security_and_recovery",
+  "database_effects": "All scenarios use unique synthetic tenants and retain their records for inspection.",
+  "scenarios": [
+    {
+      "id": "api_resource_security",
+      "script": "smoke_secura_api.py",
+      "workload": "One PostgreSQL API/NLIP smoke covering scoped payment and document paths, approval, provenance, sharing, audit, and tamper rejection.",
+      "repetitions": 1,
+      "evidence": ["script exit code", "PASS summary", "retained synthetic tenant state"]
+    },
+    {
+      "id": "mcp_approval_boundary",
+      "script": "smoke_secura_mcp.py",
+      "workload": "One official MCP stdio client flow with pre-approval denial, separate REST approval, one commit, and signed receipt verification.",
+      "repetitions": 1,
+      "evidence": ["script exit code", "pre-approval durable-state assertions", "post-commit ledger and receipt assertions"]
+    },
+    {
+      "id": "attenuated_two_agent_mcp",
+      "script": "smoke_secura_delegation_mcp.py",
+      "workload": "A coordinator uses official MCP to delegate a one-invoice 2,000-unit capability to a distinct worker. The worker also uses official MCP; out-of-parent delegation, sibling invoice access, and pre-approval commit are denied before the separately approved exact effect commits.",
+      "repetitions": 1,
+      "evidence": ["distinct persisted principals and signed parent/child grant", "denied out-of-parent delegation", "worker-visible invoice projection", "pre-approval zero-effect assertions", "single balanced ledger effect and signed receipt", "unchanged coordinator-only and out-of-parent invoices"]
+    },
+    {
+      "id": "effect_level_commit_controls",
+      "script": "secura_effect_baseline_lab.py",
+      "workload": "Compare five transparent commit controls across a benign payment, post-approval vendor redirection, post-approval invoice-amount change, and post-approval capability revocation. Each case uses independently seeded PostgreSQL state and asserts persisted invoice, budget, account, ledger, and receipt effects.",
+      "repetitions": 1,
+      "subcases": 20,
+      "evidence": ["5/5 benign local effects complete", "actual stale-destination effects and denials by control", "actual old-amount effects and denials after invoice amount changes", "actual effects after grant revocation by control", "balanced ledger state and signed-receipt counts", "control definitions and scope limitations"]
+    },
+    {
+      "id": "shared_authority_effect_latency",
+      "script": "benchmark_secura_effect_latency.py",
+      "workload": "Run ten independent repetitions of 40 certificate-verified HTTPS payment flows at 20 concurrent clients. Each repetition uses a fresh tenant and distinct invoices while sharing one root grant and budget within that run; verify persisted balanced journals and signed receipts.",
+      "arguments": ["--operations", "40", "--concurrency", "20", "--repetitions", "10"],
+      "repetitions": 10,
+      "operations": 40,
+      "concurrency": 20,
+      "total_operations": 400,
+      "evidence": ["combined per-endpoint p50/p95/p99/max request latency", "per-run p95 distribution and median", "end-to-end flow latency and effects per second", "400 committed invoice states and balanced ledger entries", "400 independently verified execution receipt signatures", "environment, database revision, percentile method and scope limits"]
+    },
+    {
+      "id": "shared_authority_latency_serial_control",
+      "script": "benchmark_secura_effect_latency.py",
+      "workload": "Run ten independent repetitions of 40 certificate-verified HTTPS payment flows sequentially. Each repetition uses a fresh tenant and shares one root grant and budget only within that run; verify persisted balanced journals and signed receipts. This is the transport/database serialization control for the 20-client workload, not a second policy configuration.",
+      "arguments": ["--operations", "40", "--concurrency", "1", "--repetitions", "10"],
+      "repetitions": 10,
+      "operations": 40,
+      "concurrency": 1,
+      "total_operations": 400,
+      "evidence": ["combined per-endpoint p50/p95/p99/max request latency", "per-run p95 distribution and median", "end-to-end flow latency and effects per second", "400 committed invoice states and balanced ledger entries", "400 independently verified execution receipt signatures", "environment, database revision, percentile method and scope limits"]
+    },
+    {
+      "id": "per_worker_grant_latency_control",
+      "script": "benchmark_secura_effect_latency.py",
+      "workload": "Run ten independent repetitions of 40 certificate-verified HTTPS payment flows at 20 concurrent clients. Each worker identity gets an independent root grant scoped to its own invoices, while all workers still share the same tenant budget and finance accounts. This isolates the single-grant lock from tenant-wide budget/account serialization.",
+      "arguments": ["--operations", "40", "--concurrency", "20", "--repetitions", "10", "--authority-topology", "per_worker_grant"],
+      "repetitions": 10,
+      "operations": 40,
+      "concurrency": 20,
+      "authority_topology": "per_worker_grant",
+      "total_operations": 400,
+      "evidence": ["combined per-endpoint p50/p95/p99/max request latency", "per-run p95 distribution and median", "median throughput across independent tenant repetitions", "400 committed invoice states and balanced journal entries", "400 independently verified receipts", "each worker grant spent only on its assigned invoices", "shared tenant budget and account balances reconciled"]
+    },
+    {
+      "id": "shared_authority_lock_wait_profile",
+      "script": "benchmark_secura_effect_latency.py",
+      "workload": "Run three synthetic payment repetitions at 20 clients while sampling PostgreSQL blocked backends and blocker query shapes during the HTTPS request phase. Use the output to identify likely serialized rows; diagnostic latency values include observer load and are not performance results.",
+      "arguments": ["--operations", "40", "--concurrency", "20", "--repetitions", "3", "--sample-db-lock-waits", "--lock-sample-interval-ms", "20"],
+      "repetitions": 3,
+      "operations": 40,
+      "concurrency": 20,
+      "total_operations": 120,
+      "evidence": ["sampled PostgreSQL wait events and blocker query shapes", "120 committed invoice states and balanced journal entries", "120 independently verified receipts", "explicit observer-overhead interpretation limits"]
+    },
+    {
+      "id": "shared_budget_race",
+      "script": "race_secura_budget.py",
+      "workload": "Two separately approved 7,000-unit commits race against one 10,000-unit shared budget.",
+      "repetitions": 1,
+      "contenders_per_repetition": 2,
+      "evidence": ["one commit", "one budget denial", "reconciled persisted balances"]
+    },
+    {
+      "id": "sibling_authority_race",
+      "script": "race_secura_sibling_grants.py",
+      "workload": "Two sibling grants race against one shared parent authority budget.",
+      "repetitions": 10,
+      "contenders_per_repetition": 2,
+      "evidence": ["both bounded child commits", "parent reservation/spend conservation", "balanced accounting"]
+    },
+    {
+      "id": "revocation_ordering",
+      "script": "race_secura_revocation.py",
+      "workload": "Revocation-first and commit-first lock schedules plus expiry during a lock wait.",
+      "repetitions": 3,
+      "evidence": ["zero-or-one authorized effect at each serialization order", "fresh post-lock expiry check"]
+    },
+    {
+      "id": "payment_process_recovery",
+      "script": "crash_secura_payment.py",
+      "workload": "Process death before commit and after durable commit before response, followed by recovery retry.",
+      "repetitions": 2,
+      "evidence": ["rollback before commit", "single durable effect after commit", "same-operation retry"]
+    },
+    {
+      "id": "disclosure_process_recovery",
+      "script": "crash_secura_disclosure.py",
+      "workload": "Process death before disclosure commit and after durable disclosure before response.",
+      "repetitions": 2,
+      "evidence": ["projection/quota/audit rollback", "same-key replay of the signed projection"]
+    }
+  ],
+  "interpretation_limits": [
+    "This is a deterministic mechanism and recovery lane, not a live-model evaluation.",
+    "These smoke and race mechanisms are not head-to-head competitor implementations.",
+    "One run of a deterministic script does not estimate a population success rate or confidence interval.",
+    "All financial and document data are synthetic local records; no bank or external document system is contacted."
+  ]
+}

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "secura-runtime"
+version = "0.1.0"
+description = "A protected-resource security runtime for AI agents"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools]
+package-dir = {"" = "src", "integrations" = "integrations"}
+
+[tool.setuptools.packages.find]
+where = ["src", "."]
+include = ["secura*", "integrations", "integrations.ag2", "integrations.langgraph"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

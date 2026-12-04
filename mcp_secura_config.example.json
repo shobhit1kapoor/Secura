@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "secura": {
+      "command": "C:\\ABSOLUTE\\PATH\\TO\\Secura\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "secura.mcp_server"],
+      "env": {
+        "PYTHONPATH": "C:\\ABSOLUTE\\PATH\\TO\\Secura\\src",
+        "SECURA_API_BASE_URL": "http://127.0.0.1:8000",
+        "SECURA_AGENT_TOKEN": "REPLACE_WITH_A_DEDICATED_AGENT_TOKEN"
+      }
+    }
+  }
+}
