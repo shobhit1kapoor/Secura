@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import {
   Activity, ArrowUpRight, BadgeCheck, Bell, Check, CheckCircle2, ChevronDown,
   ChevronLeft, ChevronRight, CircleHelp, Clock3, FileText, Fingerprint, Gauge,
-  GitBranch, KeyRound, LogOut, Menu, MoreHorizontal, Plus, RefreshCw, Search, ShieldCheck,
-  Share2, SlidersHorizontal, WalletCards, X,
+  GitBranch, KeyRound, LogOut, Menu, Copy, Plus, RefreshCw, Search, ShieldCheck,
+  Share2, WalletCards, X,
 } from 'lucide-react'
 import './App.css'
 import './Assurance.css'
@@ -51,6 +51,7 @@ type AuditCheckpointView = { id: string; tenant_id: string; sequence: number; ev
 type AuditBundle = { events: AuditEventView[]; checkpoint: AuditCheckpointView; checkpoints: AuditCheckpointView[]; verification_key: { algorithm: string; key_id: string; public_key: string }; verification_keys: { algorithm: string; key_id: string; public_key: string }[] }
 type AuditStatus = { head_sequence: number; head_digest: string | null; checkpoint_sequence: number; uncheckpointed_events: number }
 type View = 'Overview' | 'Approvals' | 'Finance' | 'Operations' | 'Documents' | 'Evidence' | 'Identity' | 'Integrations' | 'Capabilities'
+type RuntimeStatus = 'checking' | 'ready' | 'unavailable'
 
 const money = (minor: number, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 100)
 const parseMoneyMinor = (value: string) => {
@@ -84,6 +85,9 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus>('checking')
+  const [activityOpen, setActivityOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -92,13 +96,31 @@ function App() {
     setLoginBusy(true); setLoginError('')
     try {
       const who = await request<Principal>('/api/v1/identity', candidate)
-      setPrincipal(who); setToken(candidate); setLoginValue(''); setView(who.role === 'agent' ? 'Finance' : 'Approvals')
+      setPrincipal(who); setToken(candidate); setRuntimeStatus('checking'); setLoginValue(''); setView(who.role === 'agent' ? 'Finance' : 'Approvals')
     } catch (error) { setLoginError(error instanceof Error ? error.message : 'Could not verify this identity.') }
     finally { setLoginBusy(false) }
   }
-  const signOut = () => { setPrincipal(null); setToken(''); setNotice('') }
-  const refresh = useCallback(() => setRefreshKey((value) => value + 1), [])
+  const signOut = () => { setPrincipal(null); setToken(''); setNotice(''); setRuntimeStatus('checking') }
+  const refresh = useCallback(() => { setRefreshKey((value) => value + 1); setRuntimeStatus('checking') }, [])
   const flash = useCallback((message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 4500) }, [])
+
+  useEffect(() => {
+    if (!token) return
+    let active = true
+    const check = async () => {
+      try {
+        const response = await fetch('/ready', { headers: { Authorization: `Bearer ${token}` } })
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok || body.ok !== true || body.database !== 'ready') throw new Error('Runtime is not ready')
+        if (active) setRuntimeStatus('ready')
+      } catch {
+        if (active) setRuntimeStatus('unavailable')
+      }
+    }
+    void check()
+    const timer = window.setInterval(() => void check(), 15000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [token, refreshKey])
 
   if (!principal) return <SignIn value={loginValue} setValue={setLoginValue} error={loginError} busy={loginBusy} onSubmit={signIn} />
 
@@ -129,11 +151,12 @@ function App() {
     {mobileMenu && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setMobileMenu(false)} />}
     <main className="main-area">
       <header className="topbar"><div className="topbar-leading"><button className="mobile-menu-button" onClick={() => setMobileMenu((open) => !open)} aria-label={mobileMenu ? 'Close menu' : 'Open menu'} aria-expanded={mobileMenu} aria-controls="secura-primary-navigation"><Menu size={20} /></button><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><strong>{view}</strong></div></div>
-        <div className="topbar-actions"><div className="environment"><span className="environment-dot" />Development preview</div><button className="icon-button" onClick={() => flash('You are all caught up.')} aria-label="Notifications"><Bell size={18} /></button><button className="icon-button help-button" onClick={() => flash('Approval is bound to the effect digest and resource versions shown.')} aria-label="Help"><CircleHelp size={18} /></button></div>
+        <div className="topbar-actions"><div className={`environment runtime-${runtimeStatus}`} title="Live check of the API and database readiness endpoint"><span className="environment-dot" />{runtimeStatus === 'checking' ? 'Checking runtime' : runtimeStatus === 'ready' ? 'Runtime ready' : 'Runtime unavailable'}</div><button className="icon-button notification-button" onClick={() => { setActivityOpen((open) => !open); setHelpOpen(false) }} aria-label="Recent activity and approvals" aria-expanded={activityOpen}><Bell size={18} /></button><button className="icon-button help-button" onClick={() => { setHelpOpen(true); setActivityOpen(false) }} aria-label="Open workspace guide"><CircleHelp size={18} /></button></div>
+        {activityOpen && <ActivityPanel token={token} role={principal.role} onClose={() => setActivityOpen(false)} onNavigate={(next) => { setView(next); setActivityOpen(false) }} />}
       </header>
       <div className="page-content">
         {view === 'Approvals' && <ApprovalsPage token={token} role={principal.role} refreshKey={refreshKey} query={query} onQuery={setQuery} onRefresh={refresh} onAction={flash} />}
-        {view === 'Overview' && <OverviewPage token={token} refreshKey={refreshKey} onNavigate={setView} />}
+        {view === 'Overview' && <OverviewPage token={token} refreshKey={refreshKey} runtimeStatus={runtimeStatus} onNavigate={setView} />}
         {view === 'Finance' && <FinancePage token={token} role={principal.role} refreshKey={refreshKey} onAction={flash} onRefresh={refresh} />}
         {view === 'Operations' && <OperationsPage token={token} role={principal.role} refreshKey={refreshKey} onAction={flash} onRefresh={refresh} />}
         {view === 'Documents' && <DocumentsPage token={token} principal={principal} refreshKey={refreshKey} onAction={flash} onRefresh={refresh} />}
@@ -142,8 +165,9 @@ function App() {
         {view === 'Capabilities' && <CapabilitiesPage principal={principal} token={token} refreshKey={refreshKey} onAction={flash} />}
         {view === 'Integrations' && <IntegrationsPage token={token} refreshKey={refreshKey} />}
       </div>
-      <footer className="page-footer"><span>Secura protected-resource runtime</span><span><span className="footer-dot" /> Database connected</span><button onClick={refresh}><RefreshCw size={13} /> Refresh data</button></footer>
+    <footer className="page-footer"><span>Secura protected-resource runtime</span><span className={`footer-runtime runtime-${runtimeStatus}`}><span className="footer-dot" />{runtimeStatus === 'checking' ? 'Checking API and database' : runtimeStatus === 'ready' ? 'API and database connected' : 'Runtime unavailable'}</span><button onClick={refresh}><RefreshCw size={13} /> Refresh data</button></footer>
     </main>
+    {helpOpen && <HelpPanel role={principal.role} onClose={() => setHelpOpen(false)} onNavigate={(next) => { setView(next); setHelpOpen(false) }} />}
     {notice && <div className="toast" role="status"><BadgeCheck size={17} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
   </div>
 }
@@ -155,6 +179,60 @@ function SignIn({ value, setValue, error, busy, onSubmit }: { value: string; set
       {error && <div className="form-error" role="alert">{error}</div>}<button className="primary-button sign-in-button" disabled={busy}>{busy ? 'Verifying…' : 'Continue'}<ArrowUpRight size={16} /></button></form>
     <div className="sign-in-note"><KeyRound size={15} /><span>Tokens stay in memory for this tab and clear when you sign out.</span></div>
   </section><div className="sign-in-foot"><span>Local development preview</span><span>Protected actions are synthetic</span></div></main>
+}
+
+function ActivityPanel({ token, role, onClose, onNavigate }: { token: string; role: Role; onClose: () => void; onNavigate: (view: View) => void }) {
+  const [pending, setPending] = useState<Operation[]>([])
+  const [recent, setRecent] = useState<Operation[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      role === 'agent' ? Promise.resolve([] as Operation[]) : request<Operation[]>('/api/v1/approvals/pending', token),
+      request<Operation[]>('/api/v1/operations?limit=8', token),
+    ]).then(([pendingRows, recentRows]) => {
+      if (active) { setPending(pendingRows); setRecent(recentRows); setError('') }
+    }).catch((problem) => {
+      if (active) setError(problem instanceof Error ? problem.message : 'Could not load recent activity.')
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [role, token])
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+  const pendingIds = new Set(pending.map((item) => item.id))
+  const activity = [
+    ...pending.map((item) => ({ item, destination: 'Approvals' as View, label: 'Needs review' })),
+    ...recent.filter((item) => !pendingIds.has(item.id)).map((item) => ({ item, destination: 'Operations' as View, label: humanize(item.state) })),
+  ].slice(0, 8)
+  return <section className="activity-popover" aria-label="Recent activity" aria-live="polite">
+    <div className="popover-heading"><div><strong>Workspace activity</strong><span>{pending.length ? `${pending.length} awaiting review` : 'Latest persisted operations'}</span></div><button className="icon-button" onClick={onClose} aria-label="Close activity"><X size={16} /></button></div>
+    {loading ? <LoadingRows /> : error ? <div className="popover-error" role="alert">{error}</div> : activity.length ? <div className="activity-list">{activity.map(({ item, destination, label }) => <button key={item.id} className="activity-item" onClick={() => onNavigate(destination)}><span className={`activity-marker ${destination === 'Approvals' ? 'attention' : ''}`}><Activity size={15} /></span><span className="activity-copy"><strong>{item.vendor_name ?? item.vendor_id}</strong><small>{item.invoice_id} · {money(item.amount_minor, item.currency)} · {stamp(item.committed_at ?? item.decided_at ?? item.created_at)}</small></span><span className="activity-state">{label}</span></button>)}</div> : <div className="activity-empty"><CheckCircle2 size={19} /><strong>Nothing needs attention</strong><span>New operations will appear here after they are recorded.</span></div>}
+    <button className="popover-footer" onClick={() => onNavigate(pending.length ? 'Approvals' : 'Operations')}>{pending.length ? 'Open approval inbox' : 'Open operation history'}<ArrowUpRight size={14} /></button>
+  </section>
+}
+
+function HelpPanel({ role, onClose, onNavigate }: { role: Role; onClose: () => void; onNavigate: (view: View) => void }) {
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+  const destinations: { view: View; title: string; detail: string }[] = [
+    { view: 'Finance', title: 'Finance workspace', detail: 'Create synthetic invoices and prepare an agent payment request.' },
+    { view: 'Capabilities', title: 'Capabilities', detail: 'Inspect signed authority, scope, expiry, and remaining budget.' },
+    { view: 'Documents', title: 'Protected documents', detail: 'Publish versions, manage recipient shares, and inspect permitted projections.' },
+    ...(role !== 'agent' ? [{ view: 'Approvals' as View, title: 'Approval inbox', detail: 'Review the exact amount, destination, and resource versions before deciding.' }] : []),
+    ...(role === 'admin' ? [{ view: 'Evidence' as View, title: 'Evidence', detail: 'Create checkpoints and export audit records for independent verification.' }] : []),
+  ]
+  return <div className="help-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div className="help-dialog-heading"><div><span className="eyebrow">SECURA WORKSPACE</span><h2 id="help-title">What would you like to do?</h2><p>Choose a workspace to continue. Protected effects are checked again against current authority and resource state when committed.</p></div><button className="icon-button" autoFocus onClick={onClose} aria-label="Close workspace guide"><X size={18} /></button></div>
+    <div className="help-destinations">{destinations.map((item) => <button key={item.view} onClick={() => onNavigate(item.view)}><span><strong>{item.title}</strong><small>{item.detail}</small></span><ArrowUpRight size={16} /></button>)}</div>
+    <div className="help-boundary"><ShieldCheck size={16} /><span>Demo funds, messages, and documents are local synthetic data. Do not paste real credentials into this development preview.</span></div>
+  </section></div>
 }
 
 function NavItem({ icon, label, active = false, compact, onClick }: { icon: ReactNode; label: string; active?: boolean; compact: boolean; onClick: () => void }) {
@@ -187,7 +265,7 @@ function ApprovalsPage({ token, role, refreshKey, query, onQuery, onRefresh, onA
     <div className="queue-summary"><div className="summary-count"><span className="summary-label">Pending review</span><strong>{loading ? '—' : items.length}</strong></div><p>Approval applies to the exact amount, destination and resource versions in the selected request.</p><div className="summary-role"><Fingerprint size={16} /><span>{role} access</span></div></div>
     {error && <InlineError message={error} onRetry={() => void load()} />}
     <section className="approval-workspace" aria-label="Pending approval operations">
-      <div className="queue-pane"><div className="queue-toolbar"><div className="queue-title">Pending operations <span>{loading ? '…' : items.length}</span></div><div className="queue-controls"><label className="search-field"><Search size={15} /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search requests" aria-label="Search requests" /></label><button className="icon-button table-menu" aria-label="More list options" onClick={() => onAction('The queue shows pending operations for this workspace.')}><SlidersHorizontal size={16} /></button></div></div>
+      <div className="queue-pane"><div className="queue-toolbar"><div className="queue-title">Pending operations <span>{loading ? '…' : items.length}</span></div><div className="queue-controls"><label className="search-field"><Search size={15} /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search requests" aria-label="Search requests" /></label></div></div>
         <div className="table-scroll" role="region" aria-label="Pending operations table" tabIndex={0}><table className="operations-table"><thead><tr><th>Operation</th><th>Amount</th><th>Agent</th><th>Status</th><th>Submitted</th><th><span className="sr-only">Details</span></th></tr></thead><tbody>
           {loading && <tr><td colSpan={6}><LoadingRows /></td></tr>}
           {!loading && filtered.map((item) => <tr key={item.id} className={selected?.id === item.id ? 'selected-row' : ''} onClick={() => { setSelectedId(item.id); setDenyMode(false) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setSelectedId(item.id) }} tabIndex={0} aria-selected={selected?.id === item.id}>
@@ -198,7 +276,7 @@ function ApprovalsPage({ token, role, refreshKey, query, onQuery, onRefresh, onA
         <div className="table-foot"><span>Showing {loading ? '—' : filtered.length} of {loading ? '—' : items.length} pending operations</span><button className="text-button" onClick={() => { onQuery(''); void load() }}>Clear search <X size={13} /></button></div>
       </div>
       <aside className="detail-pane" aria-label="Selected operation details">
-        {selected ? <><div className="detail-heading"><span className="detail-file"><FileText size={20} /></span><div><h2>{selected.vendor_name ?? selected.vendor_id}</h2><p>Invoice {selected.invoice_id}</p></div><button className="icon-button detail-more" onClick={() => onAction(`Operation ${selected.id}`)} aria-label="Operation details"><MoreHorizontal size={18} /></button></div>
+        {selected ? <><div className="detail-heading"><span className="detail-file"><FileText size={20} /></span><div><h2>{selected.vendor_name ?? selected.vendor_id}</h2><p>Invoice {selected.invoice_id}</p></div><button className="icon-button detail-more" onClick={() => { void navigator.clipboard.writeText(selected.id).then(() => onAction('Operation ID copied.')).catch(() => onAction(`Operation ID: ${selected.id}`)) }} aria-label="Copy operation ID" title="Copy operation ID"><Copy size={17} /></button></div>
           <StatusLabel state={selected.state} large /><div className="effect-title"><span>Resolved effect</span><span className="effect-verified"><ShieldCheck size={14} />Bound</span></div>
           <div className="detail-rows"><DetailRow label="Action" value={selected.action === 'invoice.reverse' ? 'Authorized payment reversal' : 'Invoice payment'} />{selected.reverses_operation_id && <DetailRow label="Reverses payment" value={shortId(selected.reverses_operation_id)} mono />}<DetailRow label="Amount" value={money(selected.amount_minor, selected.currency)} strong /><DetailRow label="Vendor" value={selected.vendor_name ?? selected.vendor_id} /><DetailRow label="Agent" value={selected.principal_name ?? shortId(selected.principal_id)} /><DetailRow label="Destination" value={selected.destination} mono /><DetailRow label="Invoice version" value={`v${selected.invoice_version}`} /><DetailRow label="Vendor version" value={`v${selected.vendor_version}`} /></div>
           <div className="digest-block"><div><span>Effect digest</span><span>SHA-256</span></div><code>{selected.effect_digest}</code></div>
@@ -211,10 +289,11 @@ function ApprovalsPage({ token, role, refreshKey, query, onQuery, onRefresh, onA
   </>
 }
 
-function OverviewPage({ token, refreshKey, onNavigate }: { token: string; refreshKey: number; onNavigate: (view: View) => void }) {
+function OverviewPage({ token, refreshKey, runtimeStatus, onNavigate }: { token: string; refreshKey: number; runtimeStatus: RuntimeStatus; onNavigate: (view: View) => void }) {
   const [data, setData] = useState<Overview | null>(null); const [error, setError] = useState('')
   useEffect(() => { request<Overview>('/api/v1/overview', token).then(setData).catch((problem) => setError(problem.message)) }, [token, refreshKey])
-  return <><PageHeading title="Overview" description="A live view of protected resources and authorized activity." action={<div className="secure-state"><span className="footer-dot" />Runtime ready</div>} />
+  const statusLabel = runtimeStatus === 'checking' ? 'Checking services' : runtimeStatus === 'ready' ? 'API and database ready' : 'Service unavailable'
+  return <><PageHeading title="Overview" description="A live view of protected resources and authorized activity." action={<div className={`secure-state runtime-${runtimeStatus}`}><span className="footer-dot" />{statusLabel}</div>} />
     {error && <InlineError message={error} onRetry={() => window.location.reload()} />}
     <div className="overview-stat-row"><StatBlock label="Pending approvals" value={data?.pending_approvals ?? '—'} detail="Requests awaiting review" icon={<Clock3 />} accent="amber" onClick={() => onNavigate('Approvals')} /><StatBlock label="Protected invoices" value={data?.invoice_count ?? '—'} detail="Tenant-scoped resources" icon={<FileText />} accent="blue" onClick={() => onNavigate('Finance')} /><StatBlock label="Committed operations" value={data?.committed_operations ?? '—'} detail="Recorded in the ledger" icon={<BadgeCheck />} accent="teal" onClick={() => onNavigate('Operations')} /></div>
     <section className="overview-lower"><div className="overview-panel budget-panel"><div className="panel-heading"><div><h2>Shared payment budget</h2><p>Current tenant allowance</p></div><WalletCards size={19} /></div>

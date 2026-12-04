@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': apiTarget,
         '/nlip': apiTarget,
+        '/ready': apiTarget,
+        '/health': apiTarget,
       },
     },
   }
