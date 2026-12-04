@@ -94,6 +94,18 @@ def redact(text_value: str) -> str:
         r"(?i)(SECURA_[A-Z0-9_]*(?:TOKEN|PASSWORD|SECRET|KEY)[A-Z0-9_]*\s*=\s*)[^\s]+",
         r"\1[REDACTED]", text_value,
     )
+    text_value = re.sub(
+        r"(?i)([\"']?\b(?:access[_-]?token|refresh[_-]?token|agent[_-]?token|"
+        r"api[_-]?key|client[_-]?secret|idempotency[_-]?key|password|secret|"
+        r"private[_-]?key|credential)\b[\"']?\s*[:=]\s*[\"']?)"
+        r"([^\"'\s,}\]]+)",
+        r"\1[REDACTED]", text_value,
+    )
+    text_value = re.sub(
+        r"(?i)\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\beyJ[A-Za-z0-9_-]{12,}"
+        r"\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
+        "[REDACTED]", text_value,
+    )
     return text_value
 
 
