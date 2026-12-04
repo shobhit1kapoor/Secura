@@ -105,11 +105,10 @@ function App() {
   const flash = useCallback((message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 4500) }, [])
 
   useEffect(() => {
-    if (!token) return
     let active = true
     const check = async () => {
       try {
-        const response = await fetch('/ready', { headers: { Authorization: `Bearer ${token}` } })
+        const response = await fetch('/ready')
         const body = await response.json().catch(() => ({}))
         if (!response.ok || body.ok !== true || body.database !== 'ready') throw new Error('Runtime is not ready')
         if (active) setRuntimeStatus('ready')
@@ -120,7 +119,7 @@ function App() {
     void check()
     const timer = window.setInterval(() => void check(), 15000)
     return () => { active = false; window.clearInterval(timer) }
-  }, [token, refreshKey])
+  }, [principal, refreshKey])
 
   if (!principal) return <SignIn value={loginValue} setValue={setLoginValue} error={loginError} busy={loginBusy} onSubmit={signIn} />
 
@@ -151,7 +150,7 @@ function App() {
     {mobileMenu && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setMobileMenu(false)} />}
     <main className="main-area">
       <header className="topbar"><div className="topbar-leading"><button className="mobile-menu-button" onClick={() => setMobileMenu((open) => !open)} aria-label={mobileMenu ? 'Close menu' : 'Open menu'} aria-expanded={mobileMenu} aria-controls="secura-primary-navigation"><Menu size={20} /></button><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><strong>{view}</strong></div></div>
-        <div className="topbar-actions"><div className={`environment runtime-${runtimeStatus}`} title="Live check of the API and database readiness endpoint"><span className="environment-dot" />{runtimeStatus === 'checking' ? 'Checking runtime' : runtimeStatus === 'ready' ? 'Runtime ready' : 'Runtime unavailable'}</div><button className="icon-button notification-button" onClick={() => { setActivityOpen((open) => !open); setHelpOpen(false) }} aria-label="Recent activity and approvals" aria-expanded={activityOpen}><Bell size={18} /></button><button className="icon-button help-button" onClick={() => { setHelpOpen(true); setActivityOpen(false) }} aria-label="Open workspace guide"><CircleHelp size={18} /></button></div>
+        <div className="topbar-actions"><div className={`environment runtime-${runtimeStatus}`} title="Live check of the API and database readiness endpoint"><span className="environment-dot" />{runtimeStatus === 'checking' ? 'Checking runtime' : runtimeStatus === 'ready' ? 'Runtime ready' : 'Runtime unavailable'}</div><button className="icon-button notification-button" onClick={() => { setActivityOpen((open) => !open); setHelpOpen(false) }} aria-label="Recent activity and approvals" aria-expanded={activityOpen} aria-controls="secura-activity-panel"><Bell size={18} /></button><button className="icon-button help-button" onClick={() => { setHelpOpen(true); setActivityOpen(false) }} aria-label="Open workspace guide"><CircleHelp size={18} /></button></div>
         {activityOpen && <ActivityPanel token={token} role={principal.role} onClose={() => setActivityOpen(false)} onNavigate={(next) => { setView(next); setActivityOpen(false) }} />}
       </header>
       <div className="page-content">
@@ -208,7 +207,7 @@ function ActivityPanel({ token, role, onClose, onNavigate }: { token: string; ro
     ...pending.map((item) => ({ item, destination: 'Approvals' as View, label: 'Needs review' })),
     ...recent.filter((item) => !pendingIds.has(item.id)).map((item) => ({ item, destination: 'Operations' as View, label: humanize(item.state) })),
   ].slice(0, 8)
-  return <section className="activity-popover" aria-label="Recent activity" aria-live="polite">
+  return <section id="secura-activity-panel" className="activity-popover" aria-label="Recent activity" aria-live="polite">
     <div className="popover-heading"><div><strong>Workspace activity</strong><span>{pending.length ? `${pending.length} awaiting review` : 'Latest persisted operations'}</span></div><button className="icon-button" onClick={onClose} aria-label="Close activity"><X size={16} /></button></div>
     {loading ? <LoadingRows /> : error ? <div className="popover-error" role="alert">{error}</div> : activity.length ? <div className="activity-list">{activity.map(({ item, destination, label }) => <button key={item.id} className="activity-item" onClick={() => onNavigate(destination)}><span className={`activity-marker ${destination === 'Approvals' ? 'attention' : ''}`}><Activity size={15} /></span><span className="activity-copy"><strong>{item.vendor_name ?? item.vendor_id}</strong><small>{item.invoice_id} · {money(item.amount_minor, item.currency)} · {stamp(item.committed_at ?? item.decided_at ?? item.created_at)}</small></span><span className="activity-state">{label}</span></button>)}</div> : <div className="activity-empty"><CheckCircle2 size={19} /><strong>Nothing needs attention</strong><span>New operations will appear here after they are recorded.</span></div>}
     <button className="popover-footer" onClick={() => onNavigate(pending.length ? 'Approvals' : 'Operations')}>{pending.length ? 'Open approval inbox' : 'Open operation history'}<ArrowUpRight size={14} /></button>
