@@ -167,7 +167,7 @@ class DeclassifyTests(unittest.TestCase):
         handles = HandleStore()
         crypto = CryptoExec(handles)
 
-        token = "FAKE-SECRET-CANARY-TEST-0001"
+        token = "AKIA0000000000000000"
         rec = handles.mint(
             label="CONFIDENTIAL_FILE",
             sensitivity="HIGH",

@@ -49,7 +49,7 @@ class SecuraLangGraphIntegrationTests(unittest.TestCase):
             "type": "tool_call",
         }])]})
         self.assertEqual(client.calls, [(
-            "prepare_payment", ("invoice-8", "idempotency-key-0002"),
+            "prepare_payment", ("invoice-8", "test-idem-langgraph"),
         )])
         self.assertIn('"ok": true', result["messages"][-1].content)
 
