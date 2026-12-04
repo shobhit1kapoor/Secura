@@ -1,0 +1,12 @@
+{
+  "claims": {
+    "report_name": "secura-core-20261204T201121.502871+0000-e4b4b633.json",
+    "report_sha256": "539665eed98754f7c184eb8a741cc786066dbb22626adab7799477fe887d9995",
+    "run_id": "e4b4b633-5446-4e4d-b909-c816c1fe98c8",
+    "schema": "secura.evaluation.signed-report.v1",
+    "source_sha256": "6fa3a4aeda935b0d9107dde3e1679ee08bb1e77490abdfab4eb7b0f623efd610"
+  },
+  "key_id": "5353affa3ada7374c1a5ea6487d0f99f",
+  "schema": "secura.evaluation.signature.v1",
+  "signature": "CAGnAJY0f3mA-bkMkIdYpeYVmOsMqO2YJf9PJm9qvecAEVsLl3LXOcQ9hWKxfxgKXL1QqvSPK06iC6czZHzoCw"
+}

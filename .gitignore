@@ -26,6 +26,9 @@ artifacts/evaluation/secura-core-*.json
 artifacts/evaluation/*.sig.json
 artifacts/evaluation/*.pub
 !artifacts/evaluation/summary.json
+!artifacts/evaluation/secura-core-20261204T201121.502871+0000-e4b4b633.json
+!artifacts/evaluation/secura-core-20261204T201121.502871+0000-e4b4b633.sig.json
+!artifacts/evaluation/5353affa3ada7374c1a5ea6487d0f99f.pub
 target/
 third_party/
 runs/

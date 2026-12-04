@@ -59,7 +59,7 @@ The hardened local deployment comprises PostgreSQL, migrations, the API, static 
 
 A clean Windows Docker Compose installation used a fresh database and completed migrations, readiness checks, web delivery, and the PostgreSQL smoke flow. A separate WSL2 Compose run also passed, but reused the host-generated runtime credentials and key. The official NLIP client check was pinned to `nlip-project/nlip_client` commit `b91edb72a387882ecdc912d5949e707d4727b203`. The clean-install record is `docs/clean_install_smoke_20261204.json`; deployment instructions are in `docs/SECURA_COMPOSE.md`.
 
-The original signed evaluation report is retained outside the checkout under `%LOCALAPPDATA%\Secura\compose-runtime\evaluation-reports\reports`; only a redacted, unsigned aggregate summary is published under `artifacts/evaluation/`. Its filename is `secura-core-20261204T194620.516232+0000-103db24a.json`, SHA-256 is `73149bf01ed2e7e447db59e4b31704ec35406d7d1e2ac0edfc642beb4cded4f7`, and its local Ed25519 signature verifies with key ID `5353affa3ada7374c1a5ea6487d0f99f`. The source fingerprint is `6a499eb280cf2b1573ba03a5b36a098f58b41e847cb09f1444ccb60bb529baaa`. The repository test run completed with 154 passed, 4 skipped, and 40 subtests passed; the skipped tests are Windows-inapplicable Bash launcher tests. These numbers identify one retained run and must not be presented as repeated independent samples.
+The signed evaluation report is retained under `%LOCALAPPDATA%\Secura\compose-runtime\evaluation-reports\reports` and published with its detached signature and public key under `artifacts/evaluation/`. Its filename is `secura-core-20261204T201121.502871+0000-e4b4b633.json`, SHA-256 is `539665eed98754f7c184eb8a741cc786066dbb22626adab7799477fe887d9995`, and its Ed25519 signature verifies with key ID `5353affa3ada7374c1a5ea6487d0f99f`. The source fingerprint is `6fa3a4aeda935b0d9107dde3e1679ee08bb1e77490abdfab4eb7b0f623efd610`. The repository test run completed with 154 passed, 4 skipped, and 40 subtests passed; the skipped tests are Windows-inapplicable Bash launcher tests. These numbers identify one retained run and must not be presented as repeated independent samples.
 
 ## 5. Evaluation
 
@@ -79,9 +79,9 @@ Each benchmark repetition measured 40 synthetic payment flows with 20 clients fo
 
 | Workload | Median throughput | Median per-run full-flow p95 | Interpretation |
 | --- | ---: | ---: | --- |
-| Serial control | 11.994 effects/s | 95.272 ms | Single-client reference |
-| 20 clients, shared grant | 17.133 effects/s | 1,482.219 ms | One root grant and shared tenant budget |
-| 20 clients, per-worker grants | 17.713 effects/s | 1,298.953 ms | Separate worker grants; tenant budget and accounts remain shared |
+| Serial control | 11.546 effects/s | 100.756 ms | Single-client reference |
+| 20 clients, shared grant | 16.702 effects/s | 1,463.093 ms | One root grant and shared tenant budget |
+| 20 clients, per-worker grants | 17.359 effects/s | 1,294.873 ms | Separate worker grants; tenant budget and accounts remain shared |
 
 The concurrent p95 target of 50 ms was not met. The lock diagnostic collected 312 PostgreSQL samples and recorded 10,654 blocked-backend observations with no sampler errors. These are polling observations, not lock durations, and polling adds load. The current report does not include confidence intervals, broad benign task completion, live-model behavior, or adaptive/held-out attacks.
 
@@ -93,12 +93,12 @@ Commit-time authorization and sink-side enforcement are direct prior art; Secura
 
 The current artifact is not ready to submit as the final paper or public release. Remaining work includes:
 
-1. The new public repository starts with a fresh `main` history because the original Secura `.git` history was not present in this checkout. Preserve that limitation. Tie the final commit to the evaluated source fingerprint and keep the raw signed report private until a credential-safe export is available.
+1. The public repository starts with a fresh `main` history because the original Secura `.git` history was not present in this checkout. Preserve that limitation. The redacted signed report and verification materials are now published under `artifacts/evaluation/`; the report's source fingerprint matches the evaluated runtime/integration/scenario source set, although original Secura commit ancestry cannot be recovered.
 2. Complete authenticated independent NLIP-client interoperability and document the precise supported standard profile; the current discovery/token check is not a full conformance test.
 3. Expand disclosure canaries across application logs, MCP, UI, and all sensitive resource families.
 4. Add held-out and adaptive attack cases, larger benign utility studies, repeated-run uncertainty, and a fair effect-level comparison with aligned semantics. Report false accepts, false blocks, task completion, approval burden, and latency with denominators.
 5. Verify the full operator UI flows, including denied, stale, expired, and recovery paths, using a trusted local certificate setup. The current in-app browser did not trust the local development CA, so that pass stopped at the browser privacy warning.
-6. Package the exact source, signed report, raw evaluation artifacts, setup steps, and author-recorded 3–5-minute video against the same release commit. Insert confirmed affiliation and final references; render and inspect the official page limit and ACM format before submission.
+6. Finish the ACM formatting, author metadata, bibliography, page-limit/render review, and author-recorded 3–5-minute video. Then perform a final release audit so the video, paper, raw evaluation artifacts, and published commit all refer to the same source fingerprint and release.
 
 The current implementation is a substantial working prototype and the evaluation is reproducible for the covered local environment. It is not a hosted production service, managed-key deployment, multi-region system, or general-purpose transaction manager for remote tools. These boundaries are part of the result, not implied future guarantees.
 

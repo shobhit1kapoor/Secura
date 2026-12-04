@@ -1,16 +1,15 @@
 {
-  "artifact_type": "redacted_summary_of_signed_local_evaluation",
-  "public_summary_signature": "none",
+  "artifact_type": "summary_of_signed_local_evaluation",
+  "summary_signature": "none; the full report is separately signed",
   "source_report": {
-    "filename": "secura-core-20261204T194620.516232+0000-103db24a.json",
-    "sha256": "73149bf01ed2e7e447db59e4b31704ec35406d7d1e2ac0edfc642beb4cded4f7",
+    "filename": "secura-core-20261204T201121.502871+0000-e4b4b633.json",
+    "sha256": "539665eed98754f7c184eb8a741cc786066dbb22626adab7799477fe887d9995",
     "signature_key_id": "5353affa3ada7374c1a5ea6487d0f99f",
     "signature_verified_locally": true,
-    "raw_report_published": false,
-    "withholding_reason": "The raw report contains unredacted captured test output with credential-like values."
+    "raw_report_published": true
   },
-  "run_id": "103db24a-15e7-4f66-9a9e-f5a1be2a329d",
-  "source_fingerprint": "6a499eb280cf2b1573ba03a5b36a098f58b41e847cb09f1444ccb60bb529baaa",
+  "run_id": "e4b4b633-5446-4e4d-b909-c816c1fe98c8",
+  "source_fingerprint": "6fa3a4aeda935b0d9107dde3e1679ee08bb1e77490abdfab4eb7b0f623efd610",
   "scenarios": {
     "passed": 13,
     "failed": 0,
@@ -24,16 +23,19 @@
   },
   "performance": {
     "serial": {
-      "median_effects_per_second": 11.994,
-      "median_full_flow_p95_ms": 95.272
+      "median_effects_per_second": 11.546,
+      "median_full_flow_p95_ms": 100.756,
+      "full_flow_p95_range_ms": [94.185, 113.993]
     },
     "shared_grant_20_clients": {
-      "median_effects_per_second": 17.133,
-      "median_full_flow_p95_ms": 1482.219
+      "median_effects_per_second": 16.702,
+      "median_full_flow_p95_ms": 1463.093,
+      "full_flow_p95_range_ms": [1326.654, 1697.032]
     },
     "per_worker_grants_20_clients": {
-      "median_effects_per_second": 17.713,
-      "median_full_flow_p95_ms": 1298.953
+      "median_effects_per_second": 17.359,
+      "median_full_flow_p95_ms": 1294.873,
+      "full_flow_p95_range_ms": [1230.794, 1462.602]
     },
     "concurrent_p95_target_ms": 50,
     "target_met": false
