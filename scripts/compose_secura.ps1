@@ -298,7 +298,7 @@ try {
         } elseif ($Action -eq "lock-contention-demo") {
             $evaluationCommand += @("--scenario", "shared_authority_lock_wait_profile")
         } elseif ($Action -eq "verify-admission") {
-            $evaluationCommand = @("python", "scripts/probe_secura_admission.py", "--requests", "600", "--concurrency", "8")
+            $evaluationCommand = @("python", "scripts/probe_secura_admission.py", "--requests", "600", "--concurrency", "64")
         }
         if ($Action -eq "verify-global-admission") {
             & python (Join-Path $projectRoot "scripts/probe_secura_global_admission.py") --clients 5 --connections-per-client 32

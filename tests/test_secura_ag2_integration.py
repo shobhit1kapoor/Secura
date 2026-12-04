@@ -47,7 +47,7 @@ class SecuraAG2IntegrationTests(unittest.TestCase):
             invoice_id="invoice-7", idempotency_key="test-idem-ag2",
         ))
         self.assertEqual(result, {"ok": True, "data": {"operation": "prepare_payment"}})
-        self.assertEqual(client.calls, [("prepare_payment", ("invoice-7", "idempotency-key-0001"))])
+        self.assertEqual(client.calls, [("prepare_payment", ("invoice-7", "test-idem-ag2"))])
 
 
 if __name__ == "__main__":
