@@ -12,7 +12,7 @@ For a reviewable source map, [provenance_snapshot_20261204.json](provenance_snap
 
 ## History limitation
 
-This workspace arrived without `.git` metadata, branch name, Secura commit IDs, or an upstream merge base. A new `main` history is being initialized for publication; it records this public snapshot, not the missing development history. The content comparison supplies a file-by-file baseline, but cannot reconstruct Secura's earlier commits, establish change authorship, or prove this directory descended from the upstream commit. Preserve this limitation when citing the new repository and record the public commit, clean-tree status, source fingerprint, and artifact digests together.
+This workspace arrived without `.git` metadata, branch name, Secura commit IDs, or an upstream merge base. A new public `main` history was initialized at commit `3b7c5ffd4b72fa52a2abb049354d17dc78236a2f`; it records the publication snapshot, not the missing development history. The content comparison supplies a file-by-file baseline, but cannot reconstruct Secura's earlier commits, establish change authorship, or prove this directory descended from the upstream commit. Preserve this limitation when citing the new repository and record the public commit, clean-tree status, source fingerprint, and artifact digests together.
 
 ## Third-party material
 
