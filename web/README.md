@@ -28,6 +28,12 @@ npm run build
 
 The build runs TypeScript project checks before Vite creates `dist/`. The Compose web image uses this same production build.
 
+## Vercel frontend with a separate API host
+
+Set the Vercel project root to `web`, use the Vite framework preset, install with `npm ci`, build with `npm run build`, and publish `dist/`. Set `VITE_SECURA_API_BASE_URL` to the backend's HTTPS origin, with no path suffix, before building. This value is public browser configuration; do not put credentials in it. Vite embeds it in the built JavaScript, so create a new deployment after changing it.
+
+On the backend, set `SECURA_CORS_ORIGINS` to the exact Vercel frontend origin, for example `https://secura-demo.vercel.app`. Add each required preview origin explicitly. Wildcards, URL paths, and credentials in this setting are rejected. Keep browser requests on HTTPS and leave bearer tokens in the existing authorization header.
+
 ## Workspace areas
 
 - **Overview:** current API/database readiness, approvals, tenant invoices, shared payment budget, and recent operations.

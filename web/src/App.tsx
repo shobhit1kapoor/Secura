@@ -54,6 +54,8 @@ type View = 'Overview' | 'Approvals' | 'Finance' | 'Operations' | 'Documents' | 
 type RuntimeStatus = 'checking' | 'ready' | 'unavailable'
 
 const money = (minor: number, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 100)
+const API_BASE_URL = (import.meta.env.VITE_SECURA_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+const apiUrl = (path: string) => `${API_BASE_URL}${path}`
 const parseMoneyMinor = (value: string) => {
   const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(value.trim())
   if (!match) return null
@@ -79,7 +81,7 @@ function scheduleEffectTask(task: () => void) {
 }
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${token}`, ...init.headers } })
+  const response = await fetch(apiUrl(path), { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${token}`, ...init.headers } })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) {
     const detail = typeof body.detail === 'object' ? body.detail.message ?? body.detail.code : body.detail
@@ -123,7 +125,7 @@ function App() {
     let active = true
     const check = async () => {
       try {
-        const response = await fetch('/ready')
+        const response = await fetch(apiUrl('/ready'))
         const body = await response.json().catch(() => ({}))
         if (!response.ok || body.ok !== true || body.database !== 'ready') throw new Error('Runtime is not ready')
         if (active) setRuntimeStatus('ready')

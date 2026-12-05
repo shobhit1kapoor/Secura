@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from datetime import datetime
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from .assurance import ASSURANCE_PROFILES, invoice_payment_profile, invoice_reversal_profile
 from .audit import checkpoint_export, create_checkpoint, event_export
 from .capabilities import authorize_invoice_read, delegate_grant, issue_root_grant, revoke_grant
+from .cors import parse_cors_origins
 from .db import SessionLocal, get_session
 from .document_teams import (
     assign_document_team, create_document_team, list_document_teams,
@@ -71,6 +73,18 @@ async def fail_closed_during_recovery(request, call_next):
             "detail": {"code": "RECOVERY_REQUIRED", "message": str(error)},
         })
     return await call_next(request)
+
+
+_cors_origins = parse_cors_origins(os.getenv("SECURA_CORS_ORIGINS", ""))
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+        max_age=600,
+    )
 
 
 class PrepareRequest(BaseModel):
