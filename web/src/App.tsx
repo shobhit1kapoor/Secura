@@ -63,6 +63,21 @@ const parseMoneyMinor = (value: string) => {
 const stamp = (value?: string | null) => value ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : '—'
 const shortId = (value: string) => value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-5)}` : value
 
+function useCurrentTime(refreshMs: number) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), refreshMs)
+    return () => window.clearInterval(timer)
+  }, [refreshMs])
+  return now
+}
+
+function scheduleEffectTask(task: () => void) {
+  let active = true
+  queueMicrotask(() => { if (active) task() })
+  return () => { active = false }
+}
+
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${token}`, ...init.headers } })
   const body = await response.json().catch(() => ({}))
@@ -245,7 +260,7 @@ function ApprovalsPage({ token, role, refreshKey, query, onQuery, onRefresh, onA
   const [items, setItems] = useState<Operation[]>([]); const [selectedId, setSelectedId] = useState(''); const [loading, setLoading] = useState(true)
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [denyMode, setDenyMode] = useState(false); const [reason, setReason] = useState('')
   const load = useCallback(async () => { setLoading(true); setError(''); try { const rows = await request<Operation[]>('/api/v1/approvals/pending', token); setItems(rows); setSelectedId((current) => rows.some((row) => row.id === current) ? current : rows[0]?.id ?? '') } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load approvals.') } finally { setLoading(false) } }, [token])
-  useEffect(() => { if (role !== 'agent') void load() }, [load, refreshKey, role])
+  useEffect(() => scheduleEffectTask(() => { if (role !== 'agent') void load() }), [load, refreshKey, role])
   const filtered = useMemo(() => { const q = query.trim().toLowerCase(); return q ? items.filter((item) => `${item.vendor_name} ${item.invoice_id} ${item.principal_name} ${item.amount_minor} ${item.destination}`.toLowerCase().includes(q)) : items }, [items, query])
   const selected = filtered.find((item) => item.id === selectedId) ?? filtered[0]
   const decide = async (decision: 'approve' | 'deny') => {
@@ -338,7 +353,7 @@ function FinancePage({ token, role, refreshKey, onAction, onRefresh }: { token: 
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load the finance workspace.') }
     finally { setLoading(false) }
   }, [token, role])
-  useEffect(() => { void load() }, [load, refreshKey])
+  useEffect(() => scheduleEffectTask(() => { void load() }), [load, refreshKey])
 
   const requestApproval = async (invoice: Invoice) => {
     setBusyId(invoice.id)
@@ -440,7 +455,7 @@ function OperationsPage({ token, role, refreshKey, onAction, onRefresh }: { toke
   const [items, setItems] = useState<Operation[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [busyId, setBusyId] = useState('')
   const [receipt, setReceipt] = useState<{ value: SignedReceipt; verified: boolean } | null>(null)
   const load = useCallback(async () => { setLoading(true); setError(''); try { setItems(await request<Operation[]>('/api/v1/operations?limit=100', token)) } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load operations.') } finally { setLoading(false) } }, [token])
-  useEffect(() => { void load() }, [load, refreshKey])
+  useEffect(() => scheduleEffectTask(() => { void load() }), [load, refreshKey])
   const commit = async (item: Operation) => { setBusyId(item.id); try { await request(`/api/v1/payments/${item.id}/commit`, token, { method: 'POST' }); onAction(`${item.action === 'invoice.reverse' ? 'Reversal' : 'Payment'} for ${item.invoice_id} committed and recorded.`); await load(); onRefresh() } catch (problem) { setError(problem instanceof Error ? problem.message : 'Commit failed.'); onRefresh() } finally { setBusyId('') } }
   const inspectReceipt = async (item: Operation) => {
     setError('')
@@ -582,7 +597,7 @@ function DocumentsPage({ token, principal, refreshKey, onAction, onRefresh }: { 
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not assign the document team.') }
     finally { setBusy('') }
   }
-  useEffect(() => { void load() }, [load, refreshKey])
+  useEffect(() => scheduleEffectTask(() => { void load() }), [load, refreshKey])
   const release = async (document: ProtectedDocumentView) => {
     setBusy(document.id); setError('')
     try {
@@ -642,7 +657,7 @@ function DocumentTeamsPanel({ token, refreshKey, onRefresh, onAction }: { token:
       setTeams(teamRows); setAgents(agentRows)
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load document teams.') }
   }, [token])
-  useEffect(() => { void load() }, [load, refreshKey])
+  useEffect(() => scheduleEffectTask(() => { void load() }), [load, refreshKey])
   const createTeam = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setBusy(true); setError('')
     try {
@@ -683,6 +698,7 @@ function DocumentTeamsPanel({ token, refreshKey, onRefresh, onAction }: { token:
 }
 
 function DocumentSharingPanel({ token, principal, documents, refreshKey, onAction }: { token: string; principal: Principal; documents: ProtectedDocumentView[]; refreshKey: number; onAction: (message: string) => void }) {
+  const now = useCurrentTime(60_000)
   const [agents, setAgents] = useState<AgentIdentity[]>([])
   const [capabilities, setCapabilities] = useState<Capability[]>([])
   const [shares, setShares] = useState<DocumentShareView[]>([])
@@ -690,7 +706,7 @@ function DocumentSharingPanel({ token, principal, documents, refreshKey, onActio
   const [recipientId, setRecipientId] = useState('')
   const [fields, setFields] = useState<string[]>([])
   const [readLimit, setReadLimit] = useState(2)
-  const [expiresAt, setExpiresAt] = useState(() => localDateTime(new Date(Date.now() + 4 * 60 * 60 * 1000)))
+  const [expiryOverride, setExpiryOverride] = useState<{ capabilityId: string; value: string } | null>(null)
   const [prepareRequest, setPrepareRequest] = useState<{ fingerprint: string; key: string } | null>(null)
   const [readKeys, setReadKeys] = useState<Record<string, string>>({})
   const [latestRead, setLatestRead] = useState<SharedReadView | null>(null)
@@ -707,22 +723,18 @@ function DocumentSharingPanel({ token, principal, documents, refreshKey, onActio
         request<DocumentShareView[]>('/api/v1/document-shares', token),
       ])
       setAgents(agentRows); setCapabilities(capRows); setShares(shareRows)
-      if (!agentRows.some((agent) => agent.id === recipientId)) setRecipientId(agentRows[0]?.id ?? '')
+      setRecipientId((current) => agentRows.some((agent) => agent.id === current) ? current : agentRows[0]?.id ?? '')
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load document share authority.') }
     finally { setLoading(false) }
-  }, [token, refreshKey, recipientId])
-  useEffect(() => { void load() }, [load])
+  }, [token])
+  useEffect(() => scheduleEffectTask(() => { void load() }), [load, refreshKey])
   const shareableDocuments = documents.filter((item) => item.can_share && item.share_capability_id)
   const document = shareableDocuments.find((item) => item.id === selectedDocument) ?? shareableDocuments[0]
   const shareCapability = capabilities.find((item) => item.id === document?.share_capability_id)
-  useEffect(() => {
-    if (!shareCapability) return
-    const authorityExpiry = Date.parse(shareCapability.expires_at)
-    const safeDefault = Math.min(Date.now() + 4 * 60 * 60 * 1000, authorityExpiry - 60 * 1000)
-    if (Number.isFinite(safeDefault) && safeDefault > Date.now()) {
-      setExpiresAt(localDateTime(new Date(safeDefault)))
-    }
-  }, [shareCapability?.id, shareCapability?.expires_at])
+  const authorityExpiry = Date.parse(shareCapability?.expires_at ?? '')
+  const safeDefaultExpiry = shareCapability ? Math.min(now + 4 * 60 * 60 * 1000, authorityExpiry - 60 * 1000) : Number.NaN
+  const defaultExpiresAt = Number.isFinite(safeDefaultExpiry) && safeDefaultExpiry > now ? localDateTime(new Date(safeDefaultExpiry)) : ''
+  const expiresAt = expiryOverride && expiryOverride.capabilityId === shareCapability?.id ? expiryOverride.value : defaultExpiresAt
   const createShare = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!document || !recipientId || !shareCapability || !fields.length) return
@@ -782,7 +794,7 @@ function DocumentSharingPanel({ token, principal, documents, refreshKey, onActio
   return <>
     <section className="data-panel document-share-panel"><div className="data-panel-heading"><div><h2>Versioned document sharing</h2><p>Prepare, inspect, and commit a named-recipient share. Retrieval remains bound to this exact version and is revocable.</p></div><Share2 size={19} /></div>
       {error && <InlineError message={error} onRetry={() => void load()} />}
-      {shareableDocuments.length > 0 && <form className="document-author-form" onSubmit={(event) => void createShare(event)}><div className="grant-form-grid"><label>Document version<select value={document?.id ?? ''} onChange={(event) => { setSelectedDocument(event.target.value); setFields([]) }}>{shareableDocuments.map((item) => <option key={item.id} value={item.id}>{item.title} · v{item.version}</option>)}</select></label><label>Named recipient<select required value={recipientId} onChange={(event) => setRecipientId(event.target.value)}><option value="">Select recipient</option>{agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label><label>Maximum retrievals<input type="number" min={1} max={1000} value={readLimit} onChange={(event) => setReadLimit(Number(event.target.value))} /></label><label>Expires at<input type="datetime-local" required value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} /><span>Default stays within the selected grant's validity.</span></label></div>
+      {shareableDocuments.length > 0 && <form className="document-author-form" onSubmit={(event) => void createShare(event)}><div className="grant-form-grid"><label>Document version<select value={document?.id ?? ''} onChange={(event) => { setSelectedDocument(event.target.value); setFields([]) }}>{shareableDocuments.map((item) => <option key={item.id} value={item.id}>{item.title} · v{item.version}</option>)}</select></label><label>Named recipient<select required value={recipientId} onChange={(event) => setRecipientId(event.target.value)}><option value="">Select recipient</option>{agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label><label>Maximum retrievals<input type="number" min={1} max={1000} value={readLimit} onChange={(event) => setReadLimit(Number(event.target.value))} /></label><label>Expires at<input type="datetime-local" required value={expiresAt} onChange={(event) => { if (shareCapability) setExpiryOverride({ capabilityId: shareCapability.id, value: event.target.value }) }} /><span>Default stays within the selected grant's validity.</span></label></div>
         <fieldset className="document-field-choices"><legend>Fields approved for this recipient</legend>{document?.projection_fields?.length ? document.projection_fields.map((field) => <label key={field}><input type="checkbox" checked={fields.includes(field)} onChange={(event) => setFields((current) => event.target.checked ? [...current, field] : current.filter((item) => item !== field))} />{field}</label>) : <span>The owner has not exposed field-policy metadata for this resource.</span>}</fieldset>
         <p className="document-share-authority">Share authority {shareCapability ? `${shareCapability.available_minor} unit${shareCapability.available_minor === 1 ? '' : 's'} available · ${shortId(shareCapability.id)}` : 'unavailable'}. The commit step consumes one unit.</p>
         <button className="primary-button" disabled={busy === 'prepare' || !document || !recipientId || !fields.length || !shareCapability}>{busy === 'prepare' ? 'Preparing…' : 'Prepare share for review'}</button>
@@ -875,7 +887,7 @@ function EvidencePage({ token, role, refreshKey, onAction }: { token: string; ro
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load signed audit evidence.') }
     finally { setLoading(false) }
   }, [token])
-  useEffect(() => { void load() }, [load, refreshKey])
+  useEffect(() => scheduleEffectTask(() => { void load() }), [load, refreshKey])
   const checkpoint = async () => {
     setBusy(true); setError('')
     try {
@@ -945,6 +957,7 @@ async function verifyEd25519Evidence(id: string, keyId: string, claims: string, 
 }
 
 function CapabilitiesPage({ principal, token, refreshKey, onAction }: { principal: Principal; token: string; refreshKey: number; onAction: (message: string) => void }) {
+  const now = useCurrentTime(30_000)
   const [grants, setGrants] = useState<Capability[]>([])
   const [agents, setAgents] = useState<AgentIdentity[]>([])
   const [parentId, setParentId] = useState('')
@@ -970,7 +983,7 @@ function CapabilitiesPage({ principal, token, refreshKey, onAction }: { principa
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load authority grants.') }
     finally { setLoading(false) }
   }, [principal.id, principal.role, token])
-  useEffect(() => { void load() }, [load, refreshKey])
+  useEffect(() => scheduleEffectTask(() => { void load() }), [load, refreshKey])
   const parent = grants.find((grant) => grant.id === parentId && grant.subject_id === principal.id && !grant.revoked_at)
   const delegatedAgents = agents.filter((agent) => agent.id !== principal.id)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -1027,7 +1040,7 @@ function CapabilitiesPage({ principal, token, refreshKey, onAction }: { principa
     <section className="grant-list-section"><div className="panel-heading"><div><h2>Grant ledger</h2><p>{loading ? 'Loading signed authority…' : `${grants.length} grant${grants.length === 1 ? '' : 's'} in view`}</p></div><span className="data-context"><ShieldCheck size={15} />Ed25519 signatures</span></div>
       {loading ? <LoadingRows /> : grants.length ? <div className="grant-list">{grants.map((grant) => {
         const revoked = Boolean(grant.revoked_at)
-        const expired = new Date(grant.expires_at).getTime() <= Date.now()
+        const expired = new Date(grant.expires_at).getTime() <= now
         return <article className={`grant-card ${revoked || expired ? 'grant-inactive' : ''}`} key={grant.id}>
           <div className="grant-card-heading"><div><span className={`grant-state ${revoked ? 'revoked' : expired ? 'expired' : 'active'}`}>{revoked ? 'Revoked' : expired ? 'Expired' : 'Active'}</span><h3>{grant.actions.join(', ')}</h3><p>{grant.resources.join(', ')}</p></div><code>{shortId(grant.id)}</code></div>
           <div className="grant-meter"><div className="grant-meter-track"><span style={{ width: `${Math.min(100, grant.limit_minor ? grant.spent_minor / grant.limit_minor * 100 : 0)}%` }} /></div><div className="grant-meter-labels"><span>{grant.budget_unit === 'USD_MINOR' ? money(grant.spent_minor) : grant.spent_minor} spent</span><span>{grant.budget_unit === 'USD_MINOR' ? money(grant.available_minor) : grant.available_minor} available</span><span>{grant.budget_unit === 'USD_MINOR' ? money(grant.limit_minor) : grant.limit_minor} total</span></div></div>
