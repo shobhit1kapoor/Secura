@@ -1,0 +1,38 @@
+/* Keep the established workspace structure; refine the visual hierarchy only. */
+.app-shell{--teal:#6d56c8;--teal-dark:#5d45b7;--canvas:#f5f6f9;background:var(--canvas)}
+.sidebar{background:#101b2e}
+.nav-item.active{background:#292b4a;box-shadow:inset 3px 0 #8a74e6}
+.workspace-glyph{background:#31324f;color:#e5e0ff}
+.brand svg{color:#8c7ae0}
+.primary-button{border-color:#6d56c8;background:#6d56c8}
+.primary-button:hover:not(:disabled){border-color:#5d45b7;background:#5d45b7}
+.small-primary{border-color:#e1dafb;background:#f5f2ff;color:#604bb6}
+.small-primary:hover:not(:disabled){background:#ece7ff}
+.operations-table tbody tr.selected-row{background:#f1effb;box-shadow:inset 3px 0 #7964d2}
+.operations-table tbody tr:focus-visible{outline-color:#7964d2}
+.page-content{padding-top:34px}
+.page-heading{margin-bottom:28px}
+.page-heading h1{font-size:clamp(30px,2.35vw,37px);letter-spacing:-.03em}
+.page-heading p{max-width:760px;font-size:13px;line-height:1.6}
+.queue-summary p,.panel-heading p,.data-panel-heading p,.empty-copy{line-height:1.55}
+.queue-title,.panel-heading h2,.data-panel-heading h2{font-size:12px}
+.operations-table th,.data-table th{font-size:10px;letter-spacing:.035em}
+.operations-table td,.data-table td{font-size:11px}
+.operation-cell strong,.recent-copy strong{font-size:11px}
+.status-label{font-size:10px}
+.page-footer{min-height:44px;font-size:10px}
+.page-footer button{font-size:10px}
+.sign-in-shell{background:radial-gradient(ellipse at 50% 42%,#fff 0,#f7f7fb 48%,#eef1f5 100%)}
+.sign-in-panel{border-radius:10px;box-shadow:0 18px 55px #14223912}
+.sign-in-brand{border:0;background:none;cursor:pointer;padding:0}
+.sign-in-brand:hover{color:#6752be}
+.sign-in-panel h1{font-size:28px}
+.sign-in-panel>p{font-size:12px;line-height:1.65}
+.sign-in-panel label{font-size:11px}
+.sign-in-panel input{min-height:43px;font-size:12px}
+.sign-in-button{min-height:43px}
+.sign-in-note{font-size:10px}
+.demo-session-badge{display:inline-flex;align-items:center;min-height:24px;padding:0 9px;border:1px solid #e1dafb;border-radius:999px;color:#5f4ab6;background:#f6f3ff;font-size:9px;font-weight:750;letter-spacing:.07em;white-space:nowrap}
+.demo-persona-switch{min-height:28px;padding:0 9px;border:1px solid #e1dafb;border-radius:5px;color:#604bb6;background:#fff;font-size:10px;font-weight:650;white-space:nowrap;cursor:pointer}
+.demo-persona-switch:hover{background:#f6f3ff}
+@media(max-width:640px){.page-content{padding-top:24px}.page-heading p{font-size:11px}.operations-table td{font-size:10px}.page-footer{font-size:9px}.page-footer button{font-size:0}.sign-in-panel h1{font-size:25px}}

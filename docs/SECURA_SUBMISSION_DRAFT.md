@@ -83,7 +83,7 @@ Each benchmark repetition measured 40 synthetic payment flows with 20 clients fo
 | 20 clients, shared grant | 16.702 effects/s | 1,463.093 ms | One root grant and shared tenant budget |
 | 20 clients, per-worker grants | 17.359 effects/s | 1,294.873 ms | Separate worker grants; tenant budget and accounts remain shared |
 
-The concurrent p95 target of 50 ms was not met. The lock diagnostic collected 312 PostgreSQL samples and recorded 10,654 blocked-backend observations with no sampler errors. These are polling observations, not lock durations, and polling adds load. The current report does not include confidence intervals, broad benign task completion, live-model behavior, or adaptive/held-out attacks.
+The concurrent p95 target of 50 ms was not met. The lock diagnostic collected 316 PostgreSQL samples and recorded 10,893 blocked-backend observations. These are polling observations, not lock durations, and polling adds load. The current report does not include confidence intervals, broad benign task completion, live-model behavior, or adaptive/held-out attacks.
 
 ### External comparisons and interpretation
 

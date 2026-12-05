@@ -2,7 +2,9 @@
 
 Status: active implementation. This master plan remains the target; completed slices are recorded below without reducing the remaining scope.
 
-### Implementation status (December 4, 2026)
+### Implementation status (December 5, 2026)
+
+- **Judge onboarding (December 5):** the loopback Compose stack can mint random, four-hour, database-tracked demo sessions for the synthetic Procurement Agent and Demo Approver. Each is bound to its existing principal and current role; only token digests are stored, sign-out revokes both, and the UI can switch between them without exposing admin access. Fresh bootstrap seeds one pending invoice request so judges can review the approval flow. The unauthenticated session-creation route is disabled unless the operator deliberately enables it for the synthetic tenant. This is for isolated local demonstration, not for deployments containing real tenant data.
 
 - **Submission draft (December 4, 2026):** `docs/SECURA_SUBMISSION_DRAFT.md` now organizes the verified Area 03 contribution, threat model, architecture, signed evaluation, reproducibility details, and explicit limitations into a paper draft. The new public repository is `https://github.com/shobhit1kapoor/Secura`, initialized at commit `3b7c5ffd4b72fa52a2abb049354d17dc78236a2f`; original Secura Git ancestry remains unavailable. The draft is not ACM-formatted or ready to submit: final author metadata, full bibliography, page-limit/render review, and author video remain outstanding. The signed raw report and public verifier material are now included in the repository.
 

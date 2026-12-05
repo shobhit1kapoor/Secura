@@ -28,6 +28,28 @@ class Principal(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class DemoSession(Base):
+    """Short-lived, revocable access issued only for the configured synthetic demo tenant."""
+    __tablename__ = "secura_demo_sessions"
+    __table_args__ = (
+        UniqueConstraint("token_digest", name="uq_secura_demo_session_token_digest"),
+        ForeignKeyConstraint(
+            ["tenant_id", "principal_id"],
+            ["secura_principals.tenant_id", "secura_principals.id"],
+            name="fk_secura_demo_session_principal_tenant",
+        ),
+        CheckConstraint("role IN ('agent', 'approver')", name="ck_secura_demo_session_role"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(100), index=True)
+    principal_id: Mapped[str] = mapped_column(String(36), index=True)
+    role: Mapped[str] = mapped_column(String(30))
+    token_digest: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class DeploymentState(Base):
     """Deployment-wide monotonic recovery epoch stored with protected state."""
     __tablename__ = "secura_deployment_state"

@@ -8,6 +8,8 @@ import {
 import './App.css'
 import './Assurance.css'
 import './Capabilities.css'
+import './Polish.css'
+import LandingPage from './LandingPage'
 
 type Role = 'agent' | 'approver' | 'admin'
 type Principal = { id: string; tenant_id: string; name: string; role: Role }
@@ -52,6 +54,7 @@ type AuditBundle = { events: AuditEventView[]; checkpoint: AuditCheckpointView; 
 type AuditStatus = { head_sequence: number; head_digest: string | null; checkpoint_sequence: number; uncheckpointed_events: number }
 type View = 'Overview' | 'Approvals' | 'Finance' | 'Operations' | 'Documents' | 'Evidence' | 'Identity' | 'Integrations' | 'Capabilities'
 type RuntimeStatus = 'checking' | 'ready' | 'unavailable'
+type DemoPersona = { token: string; principal: Principal }
 
 const money = (minor: number, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 100)
 const API_BASE_URL = (import.meta.env.VITE_SECURA_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
@@ -91,12 +94,18 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
 }
 
 function App() {
+  const [showLanding, setShowLanding] = useState(true)
   const [token, setToken] = useState('')
   const [principal, setPrincipal] = useState<Principal | null>(null)
   const [view, setView] = useState<View>('Approvals')
   const [loginValue, setLoginValue] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoError, setDemoError] = useState('')
+  const [demoSession, setDemoSession] = useState(false)
+  const [demoExpiresAt, setDemoExpiresAt] = useState('')
+  const [demoPersonas, setDemoPersonas] = useState<Partial<Record<Role, DemoPersona>>>({})
   const [compactNav, setCompactNav] = useState(false)
   const [mobileMenu, setMobileMenu] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -113,11 +122,45 @@ function App() {
     setLoginBusy(true); setLoginError('')
     try {
       const who = await request<Principal>('/api/v1/identity', candidate)
-      setPrincipal(who); setToken(candidate); setRuntimeStatus('checking'); setLoginValue(''); setView(who.role === 'agent' ? 'Finance' : 'Approvals')
+      setPrincipal(who); setToken(candidate); setDemoSession(false); setDemoExpiresAt(''); setDemoPersonas({}); setRuntimeStatus('checking'); setLoginValue(''); setView(who.role === 'agent' ? 'Finance' : 'Approvals')
     } catch (error) { setLoginError(error instanceof Error ? error.message : 'Could not verify this identity.') }
     finally { setLoginBusy(false) }
   }
-  const signOut = () => { setPrincipal(null); setToken(''); setNotice(''); setRuntimeStatus('checking') }
+  const launchDemo = async () => {
+    setDemoBusy(true); setDemoError('')
+    try {
+      const response = await fetch(apiUrl('/api/v1/demo/session'), { method: 'POST', cache: 'no-store' })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const detail = typeof body.detail === 'object' ? body.detail.message ?? body.detail.code : body.detail
+        throw new Error(detail ?? body.message ?? `Demo could not start (${response.status})`)
+      }
+      const personas = Object.fromEntries((body.sessions ?? []).map((item: DemoPersona) => [item.principal.role, item])) as Partial<Record<Role, DemoPersona>>
+      if (body.demo !== true || body.data_mode !== 'synthetic' || !personas.agent || !personas.approver) {
+        throw new Error('The server returned an invalid demo session.')
+      }
+      setDemoPersonas(personas); setPrincipal(personas.approver.principal); setToken(personas.approver.token); setDemoSession(true); setDemoExpiresAt(body.expires_at)
+      setRuntimeStatus('checking'); setLoginValue(''); setView('Approvals'); setShowLanding(false)
+    } catch (error) {
+      setDemoError(error instanceof Error ? error.message : 'Could not start the secure demo. Please try again.')
+    } finally { setDemoBusy(false) }
+  }
+  const signOut = () => {
+    if (demoSession) {
+      for (const persona of Object.values(demoPersonas)) {
+        if (persona) void fetch(apiUrl('/api/v1/demo/session'), { method: 'DELETE', headers: { Authorization: `Bearer ${persona.token}` }, keepalive: true }).catch(() => undefined)
+      }
+    }
+    setPrincipal(null); setToken(''); setDemoSession(false); setDemoExpiresAt(''); setDemoPersonas({}); setNotice(''); setRuntimeStatus('checking'); setShowLanding(true)
+  }
+  const switchDemoPersona = () => {
+    if (!principal) return
+    const role: Role = principal.role === 'agent' ? 'approver' : 'agent'
+    const next = demoPersonas[role]
+    if (!next) return
+    setPrincipal(next.principal); setToken(next.token); setView(role === 'agent' ? 'Finance' : 'Approvals')
+    setActivityOpen(false); setHelpOpen(false); setMobileMenu(false)
+  }
   const refresh = useCallback(() => { setRefreshKey((value) => value + 1); setRuntimeStatus('checking') }, [])
   const flash = useCallback((message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 4500) }, [])
 
@@ -138,7 +181,9 @@ function App() {
     return () => { active = false; window.clearInterval(timer) }
   }, [principal, refreshKey])
 
-  if (!principal) return <SignIn value={loginValue} setValue={setLoginValue} error={loginError} busy={loginBusy} onSubmit={signIn} />
+  if (!principal) return showLanding
+    ? <LandingPage onSignIn={() => setShowLanding(false)} onLaunchDemo={launchDemo} demoBusy={demoBusy} demoError={demoError} />
+    : <SignIn value={loginValue} setValue={setLoginValue} error={loginError} busy={loginBusy} onSubmit={signIn} onBack={() => setShowLanding(true)} />
 
   return <div className={`app-shell ${compactNav ? 'nav-compact' : ''}`}>
     <aside id="secura-primary-navigation" className={`sidebar ${mobileMenu ? 'mobile-open' : ''}`} aria-label="Main navigation">
@@ -167,7 +212,7 @@ function App() {
     {mobileMenu && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setMobileMenu(false)} />}
     <main className="main-area">
       <header className="topbar"><div className="topbar-leading"><button className="mobile-menu-button" onClick={() => setMobileMenu((open) => !open)} aria-label={mobileMenu ? 'Close menu' : 'Open menu'} aria-expanded={mobileMenu} aria-controls="secura-primary-navigation"><Menu size={20} /></button><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><strong>{view}</strong></div></div>
-        <div className="topbar-actions"><div className={`environment runtime-${runtimeStatus}`} title="Live check of the API and database readiness endpoint"><span className="environment-dot" />{runtimeStatus === 'checking' ? 'Checking runtime' : runtimeStatus === 'ready' ? 'Runtime ready' : 'Runtime unavailable'}</div><button className="icon-button notification-button" onClick={() => { setActivityOpen((open) => !open); setHelpOpen(false) }} aria-label="Recent activity and approvals" aria-expanded={activityOpen} aria-controls="secura-activity-panel"><Bell size={18} /></button><button className="icon-button help-button" onClick={() => { setHelpOpen(true); setActivityOpen(false) }} aria-label="Open workspace guide"><CircleHelp size={18} /></button></div>
+        <div className="topbar-actions">{demoSession && <><span className="demo-session-badge" title={`Synthetic demo session; expires ${new Date(demoExpiresAt).toLocaleString()}`}>DEMO · SYNTHETIC</span><button className="demo-persona-switch" onClick={switchDemoPersona}>Try {principal.role === 'agent' ? 'approver' : 'agent'} view</button></>}<div className={`environment runtime-${runtimeStatus}`} title="Live check of the API and database readiness endpoint"><span className="environment-dot" />{runtimeStatus === 'checking' ? 'Checking runtime' : runtimeStatus === 'ready' ? 'Runtime ready' : 'Runtime unavailable'}</div><button className="icon-button notification-button" onClick={() => { setActivityOpen((open) => !open); setHelpOpen(false) }} aria-label="Recent activity and approvals" aria-expanded={activityOpen} aria-controls="secura-activity-panel"><Bell size={18} /></button><button className="icon-button help-button" onClick={() => { setHelpOpen(true); setActivityOpen(false) }} aria-label="Open workspace guide"><CircleHelp size={18} /></button></div>
         {activityOpen && <ActivityPanel token={token} role={principal.role} onClose={() => setActivityOpen(false)} onNavigate={(next) => { setView(next); setActivityOpen(false) }} />}
       </header>
       <div className="page-content">
@@ -188,10 +233,10 @@ function App() {
   </div>
 }
 
-function SignIn({ value, setValue, error, busy, onSubmit }: { value: string; setValue: (value: string) => void; error: string; busy: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  return <main className="sign-in-shell"><div className="sign-in-brand"><ShieldCheck size={25} /><span>SECURA</span></div><section className="sign-in-panel">
-    <div className="sign-in-mark"><Fingerprint size={22} /></div><h1>Sign in to your workspace</h1><p>Use a local Secura agent or approver token to access protected operations.</p>
-    <form onSubmit={onSubmit}><label htmlFor="token">Bearer token</label><input id="token" value={value} onChange={(event) => setValue(event.target.value)} type="password" autoComplete="off" placeholder="Paste a local demo token" required />
+function SignIn({ value, setValue, error, busy, onSubmit, onBack }: { value: string; setValue: (value: string) => void; error: string; busy: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onBack: () => void }) {
+  return <main className="sign-in-shell"><button className="sign-in-brand" onClick={onBack} aria-label="Back to Secura home"><ShieldCheck size={25} /><span>SECURA</span></button><section className="sign-in-panel">
+    <div className="sign-in-mark"><Fingerprint size={22} /></div><h1>Sign in with a token</h1><p>For agent, approver, and administrator identities. For a quick walkthrough, use the interactive demo from the home page.</p>
+    <form onSubmit={onSubmit}><label htmlFor="token">Bearer token</label><input id="token" value={value} onChange={(event) => setValue(event.target.value)} type="password" autoComplete="off" placeholder="Paste a Secura identity token" required />
       {error && <div className="form-error" role="alert">{error}</div>}<button className="primary-button sign-in-button" disabled={busy}>{busy ? 'Verifying…' : 'Continue'}<ArrowUpRight size={16} /></button></form>
     <div className="sign-in-note"><KeyRound size={15} /><span>Tokens stay in memory for this tab and clear when you sign out.</span></div>
   </section><div className="sign-in-foot"><span>Local development preview</span><span>Protected actions are synthetic</span></div></main>
@@ -902,7 +947,9 @@ function EvidencePage({ token, role, refreshKey, onAction }: { token: string; ro
     if (!bundle) return
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob); const anchor = document.createElement('a')
-    anchor.href = url; anchor.download = `secura-audit-${bundle.checkpoint.tenant_id}-${bundle.checkpoint.sequence}.json`; anchor.click(); URL.revokeObjectURL(url)
+    anchor.href = url; anchor.download = `secura-audit-${bundle.checkpoint.tenant_id}-${bundle.checkpoint.sequence}.json`
+    document.body.appendChild(anchor); anchor.click(); anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   return <>
     <PageHeading title="Evidence & audit" description="Review protected state transitions, sign a chain checkpoint, and export evidence for independent verification." action={<button className="secondary-button" onClick={() => void load()} disabled={loading}><RefreshCw size={15} />Refresh</button>} />

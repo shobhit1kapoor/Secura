@@ -1,109 +1,272 @@
+<div align="center">
+
 # Secura
 
-Secura is a research runtime for keeping an AI agent's planning separate from its access to sensitive data and authority to act. Agents receive summaries and reference IDs; trusted runtime components retain protected values, check policy, and execute authorized requests.
+### Give AI agents room to act. Keep the authority yours.
 
-**Project contributor:** Shobit Kapoor
+**A protected-resource runtime for AI agents:** scope what an agent may do, review sensitive actions, and bind a durable outcome to the authority and resource state that were actually checked.
 
-**Repository:** [github.com/shobhit1kapoor/Secura](https://github.com/shobhit1kapoor/Secura)
+[![Tests](https://github.com/shobhit1kapoor/Secura/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/shobhit1kapoor/Secura/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-167c72.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](https://www.python.org/)
 
-## Background
+[Run the local demo](#run-the-demo) · [How it works](#how-it-works) · [Architecture](#architecture) · [Evaluation](#evaluation-and-evidence) · [Limitations](#scope-and-limitations)
 
-This project is based on the SecureClaw research runtime and the paper [SecureClaw: Clawing Back Control of LLM Agents](https://openreview.net/forum?id=0omFi3ZiBf), by Yuhan Ma and Stefan Schmid. The upstream source is [ponyyuhan/SecureClaw](https://github.com/ponyyuhan/SecureClaw). Secura's name and this README have been updated; the research citation and upstream attribution are retained for accuracy.
+</div>
 
-The repository includes the runtime, method adapters, evaluation runners, scoring code, configurations, and tests. The local demo uses synthetic secrets and simulated message, fetch, and webhook sinks.
+<p align="center">
+  <img src="docs/images/secura-landing.png" alt="Secura landing page introducing its agent security control plane" width="900">
+</p>
 
-## Quick start
+<p align="center"><em>The console makes the security path visible: scoped authority → human review → verifiable evidence.</em></p>
 
-Requirements: Python 3.11 or later, macOS or Linux, and Bash. The local demo does not require an API key.
+---
 
-This Quick start covers the source-based research demo. The hardened Secura web/API/PostgreSQL Compose deployment has a separate supported host: Windows with PowerShell and Docker Desktop using Linux containers. See the [deployment guide](docs/SECURA_COMPOSE.md) before choosing a setup.
+## The short version
 
-Run these commands from the project directory:
+An agent can propose an action. It should not be able to silently turn that proposal into a sensitive effect.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+Secura places an authenticated, policy-enforcing runtime between agent clients and protected resources. It checks the caller, the action, the resource, the authority chain, the applicable limits, the approval, and the resource's current state. For the local finance workflow, a payment is recorded only when the checks still hold at commit time. The resource update, budget/accounting changes, operation result, and audit evidence are persisted together in PostgreSQL.
 
-# Start the policy servers, executor, and gateway.
-bash scripts/dev_up.sh
-bash scripts/check_health.sh
+Secura is the **project and operator console** in this repository. It also preserves and extends research components from SecureClaw. This is a derivative project: upstream attribution and the MIT license are retained. See [source provenance](docs/PROVENANCE.md) and [the paper-to-code map](docs/paper_to_code.md).
 
-# Validate the runtime and try benign and malicious agent actions.
-python scripts/validate_runtime.py
-python main.py agent-demo both
+> **Demo safety:** all sample identities, invoices, destinations, balances, documents, and approval actions are synthetic. The demo does not connect to a bank, transfer funds, or send external messages. The local Compose deployment is for review and development, not a public production service.
 
-# Stop the local services when finished.
-bash scripts/dev_down.sh
+## Run the demo
+
+The quickest full-stack path uses Windows PowerShell and Docker Desktop with Linux containers. Docker Compose starts the React console, API, PostgreSQL database, migration job, admission proxy, and local HTTPS gateway.
+
+From the repository directory:
+
+```powershell
+& .\scripts\compose_secura.ps1 up
 ```
 
-The demo makes no hosted-model calls and sends no external messages. Logs and local state are written under `.runtime/`. See the [setup guide](docs/quickstart.md) for expected behavior, ports, troubleshooting, and platform-specific checks.
+On a **brand-new, empty database only**, create the synthetic principals and starter data:
+
+```powershell
+& .\scripts\compose_secura.ps1 seed-demo
+```
+
+The seeder refuses to run when principals already exist. It places local-only tokens and signing material under `%LOCALAPPDATA%\Secura\compose-runtime`, outside the checkout. The bootstrap creates a pending synthetic approval. On a seeded workspace, `up` also makes sure a pending approval exists so reviewers have something to inspect.
+
+Open **[https://localhost:8443](https://localhost:8443)** and choose **Launch the interactive demo**. This starts a short-lived synthetic agent and approver session without asking the reviewer to copy a bearer token. The header can switch between those two roles. **Sign out** revokes both sessions. Tokens are random, last four hours, and only their SHA-256 digests are stored by the API. Demo access is confined to the configured `secura-demo` tenant and the local Compose configuration; it is disabled by default elsewhere.
+
+The gateway uses a locally generated certificate authority. The `up` command prints the exported certificate path and SHA-256 fingerprint. Review that certificate and fingerprint before deciding whether to trust it in the Windows user certificate store:
+
+```powershell
+& .\scripts\compose_secura.ps1 trust-ca
+```
+
+If you do not trust the local CA, the browser may show a certificate warning. Do not bypass a warning blindly. For client scripts, use the exported CA bundle with normal certificate and hostname verification; Secura does not need TLS verification disabled.
+
+To stop the stack while keeping its named database volume, run:
+
+```powershell
+& .\scripts\compose_secura.ps1 down
+```
+
+See [Local Secura deployment](docs/SECURA_COMPOSE.md) for setup, seed behavior, CA handling, isolated agent containers, recovery, and reproducible evaluation commands. The older Bash research demo has a separate setup in [docs/quickstart.md](docs/quickstart.md); it is not the same as the React/PostgreSQL product demo described above.
+
+### What a reviewer can try
+
+1. Launch the demo and inspect the pending invoice request, its exact amount and destination, bound resource versions, and effect digest.
+2. Switch to **Agent** and confirm that approval access is denied for that role.
+3. Switch back to **Approver**. Review or deny the synthetic request in the UI. The backend tests and dedicated API smoke cover approval, commit, receipt, and accounting behavior end to end.
+4. Explore **Finance**, **Documents**, **Capabilities**, **Integrations**, **Identity**, **Operations**, and **Evidence** to see how authority, protected data, and recorded outcomes are represented.
+
+The screenshots below are captured from the running local app with synthetic data:
+
+<details>
+<summary>Open the approval inbox screenshot</summary>
+
+<p align="center">
+  <img src="docs/images/secura-approval-inbox.png" alt="Secura approval inbox showing a synthetic $1,250 invoice with the exact effect, destination, versions, and approval controls" width="1000">
+</p>
+
+</details>
+
+## The problem and the project boundary
+
+Agent frameworks are designed to let models select tools and propose actions. A prompt, framework callback, or client-side confirmation is not a reliable authority boundary: clients may be buggy or compromised, requests may be replayed, permissions can be revoked after a proposal, and the resource may change before execution.
+
+Secura addresses a narrower, testable problem: **how can a trusted service authorize and durably record a sensitive action against a protected resource when agents and their requests are not trusted?** Its security decision uses authenticated request fields, authoritative server-side state, and explicit policy. It does not inspect hidden model reasoning.
+
+The current product demonstrates this with synthetic procurement and protected-document workflows. It is not a bank, a general-purpose identity provider, a hosted model, or a proof that every agent tool is safe. External integrations must state their own execution guarantees; wrapping an arbitrary remote tool does not make its side effects transactional.
 
 ## How it works
 
-1. **Read through the gateway.** Protected values stay in trusted storage. The agent receives reference IDs and an allowed summary view.
-2. **Preview the proposed action.** Policy checks bind authorization to the canonical request and its execution context.
-3. **Commit the authorized request.** The executor verifies policy-server MACs, request binding, freshness, and replay state before acting.
+The core rule is: **a protected effect must match currently valid authority for the authenticated actor, exact action, and current resource dependencies at the commit ordering point.** The state change, consumption of shared authority, accounting updates, and durable result must succeed together or roll back together.
 
-## Protected-resource product path (development preview)
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Agent client
+    participant S as Secura API / NLIP boundary
+    participant K as Secura authorization kernel
+    participant H as Human approver
+    participant D as PostgreSQL protected state
+    participant V as Offline verifier
 
-Secura is being extended with a tenant-scoped, PostgreSQL-backed protected-resource workflow. The current vertical slice supports synthetic invoice payment preparation, a separate approver identity, exact-effect digest binding, stale-resource checks, budget enforcement, durable ledger settlement, and idempotent retries. It is a development preview and does not move real money.
-
-See the [protected-resource quick start](docs/protected_resource_quickstart.md) for local setup, API calls, and current limitations. Schema changes are managed under `alembic/`.
-
-For the pinned Docker Compose deployment with a local HTTPS gateway and PostgreSQL, see [Local Secura deployment](docs/SECURA_COMPOSE.md). The stack is configured for synthetic local demonstrations, not public production use.
-
-Secura's native protocol surface is documented in the [NLIP conformance status](docs/NLIP_CONFORMANCE.md), including explicit gaps against ECMA-430, ECMA-431, and ECMA-434. See [ETHICS.md](ETHICS.md) for intended use and current limitations. Secura is a development preview and does not currently claim full NLIP or security-profile conformance.
-
-The runtime also mediates final output, inter-agent messages, persistent memory, and skill ingress. The [paper-to-code map](docs/paper_to_code.md) links mechanisms to their implementation and tests.
-
-## Experiments and documentation
-
-| Guide | Contents |
-| --- | --- |
-| [Primary evaluations](experiments/README.md) | AgentDojo, Agent Security Bench, and AgentLeak setup, runners, and scoring |
-| [Additional evaluations](rebuttal/README.md) | Model transfer, adapted baselines, and accommodation experiments |
-| [Mechanism evaluations](experiments/mechanism_evaluations.md) | Authorization checks, summary diagnostics, recovery, and timing |
-| [Implementation checks](experiments/implementation_checks.md) | Regression coverage and evaluation paths |
-| [Configuration and deployment](docs/configuration.md) | Runtime settings and deployment assumptions |
-| [Agent integrations](docs/integrations.md) | HTTP, MCP, and optional client adapters |
-
-Benchmark sources are retrieved at recorded revisions. Runs generate their own outputs; stored results, model transcripts, caches, and temporary engineering files are excluded. See the [release scope](docs/paper_to_code.md#results-and-reproducibility) for details.
-
-## Repository guide
-
-| Directory | Contents |
-| --- | --- |
-| `gateway/` | Handles, summaries, routing, policy client, and mediated operations |
-| `policy_server/`, `fss/` | Policy evaluation and private lookup |
-| `executor_server/` | Authorization verification and simulated action sinks |
-| `secureclaw/`, `common/` | Task capsules, canonical requests, tokens, and shared utilities |
-| `capsule/`, `spec/` | OS mediation examples and protocol specifications |
-| `method_adapters/` | Benchmark-facing method implementations |
-| `experiments/`, `scripts/`, `rebuttal/` | Evaluation setup, runners, and scoring |
-| `agent/`, `integrations/` | Local agent demo and optional client adapters |
-| `tests/` | Offline regression tests |
-
-## Tests
-
-From the project directory, run the portable tests with:
-
-```bash
-python -m unittest discover -s tests -v
+    A->>S: Prepare action with identity and idempotency key
+    S->>K: Resolve actor, action, resource, and requested effect
+    K->>D: Check tenant, signed capability, budget, and current versions
+    D-->>K: Authoritative decision inputs
+    K->>D: Persist awaiting-approval operation and audit event
+    K-->>A: Return exact effect digest and operation ID
+    H->>S: Approve or deny as a separate principal
+    S->>K: Record decision for this operation
+    A->>S: Commit the same operation
+    S->>K: Re-check authority, approval, digest, expiry, and dependencies
+    K->>D: Atomically update protected state, ledger, budget, receipt, and audit
+    D-->>K: Commit or roll back
+    K-->>A: Return persisted outcome and signed receipt
+    V->>V: Verify receipt, checkpoint, and exported audit bundle offline
 ```
 
-For optional AgentDojo and ASB adapter checks, install their dependency and rerun the suite:
+### Payment lifecycle
 
-```bash
-python -m pip install -r method_adapters/agentdojo/requirements.txt
-python -m unittest discover -s tests -v
+1. **Prepare:** the agent authenticates as an active tenant principal. Secura resolves the invoice and vendor from the database, selects a valid capability, checks its action/resource/budget scope, and binds the request to the exact amount, currency, destination, and resource versions.
+2. **Review:** a separate approver authorizes or denies the persisted operation. The UI displays the resolved effect, not just model-supplied prose.
+3. **Commit:** Secura locks and re-reads the relevant principal, approver, capability ancestry, budget, invoice, vendor, and accounts. A stale version, revoked or expired grant, changed destination, wrong digest, missing approval, or exhausted limit blocks the effect.
+4. **Persist:** the synthetic invoice state, conserved authority usage, double-entry ledger postings, signed execution receipt, and audit event commit together. A repeated idempotency key returns the prior outcome instead of charging twice.
+
+This workflow records a local accounting effect. A signed receipt proves what Secura committed in its synthetic protected-resource model; it does not prove a real-world bank transfer.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Operator in browser] -->|HTTPS| C[Caddy loopback gateway]
+    A[Agent / MCP / framework client] -->|HTTPS + bearer identity| C
+    C -->|Static assets| W[React console served by NGINX]
+    C -->|API, NLIP, readiness| N[NGINX admission controls]
+    N --> F[FastAPI identity, REST, NLIP and MCP-facing services]
+    F --> K[Authorization and transaction kernel]
+    K --> P[(PostgreSQL tenant state)]
+    K --> R[Signed receipts and audit events]
+    R --> O[Offline verifier / retained checkpoint]
 ```
 
-The tests use synthetic inputs and do not call hosted models. Checks requiring optional dependencies are skipped when those dependencies are absent.
+The Docker stack publishes only loopback HTTPS. PostgreSQL and application services are on internal Docker networks and are not exposed as host ports. Caddy supplies local TLS and security headers; the NGINX admission hop applies request-size, rate, and concurrency controls before the API. Agent demo containers use a separate gateway-only network and do not receive database URLs or signing keys. See [the Compose guide](docs/SECURA_COMPOSE.md) for the exact controls and measured boundaries.
 
-## Citation and license
+### Main components
 
-This project is derived from the SecureClaw research runtime. Please retain the original attribution when redistributing or publishing derivative work. The upstream project is available at [ponyyuhan/SecureClaw](https://github.com/ponyyuhan/SecureClaw), and its paper is available [on OpenReview](https://openreview.net/forum?id=0omFi3ZiBf).
+| Component | Responsibility |
+| --- | --- |
+| `web/` | React + TypeScript operator console: overview, approvals, finance, operations, documents, capabilities, identity, integrations, and evidence. |
+| `src/secura/api.py` | FastAPI REST and NLIP endpoints, authentication, request validation, and route-level role checks. |
+| `src/secura/kernel.py` | Prepare, approve, commit, deny, and reversal lifecycle for protected financial operations. |
+| `src/secura/capabilities.py` | Signed capability issuance, delegation, ancestry validation, budget reservation, revocation, and expiry checks. |
+| `src/secura/documents.py`, `src/secura/document_teams.py` | Versioned protected documents, owner-defined projections, controlled sharing, bounded reads, and team membership checks. |
+| `src/secura/audit.py`, `src/secura/signing.py` | Transactional audit-chain events, Ed25519 receipts/checkpoints, and public-key material for verification. |
+| `src/secura/models.py`, `alembic/` | SQLAlchemy data model and versioned PostgreSQL schema migrations. |
+| `integrations/`, `agent/` | Secura clients and deterministic reference, AG2, LangGraph, and MCP paths. |
+| `deploy/secura/`, `docker-compose.secura-stack.yml` | Local TLS gateway, admission policy, isolated services, and reproducible Compose topology. |
+| `experiments/`, `method_adapters/`, `scripts/`, `artifacts/` | Research adapters, deterministic evaluations, race/crash probes, reports, and verifier tooling. |
+
+### Important data models
+
+| Model | What it represents | Security significance |
+| --- | --- | --- |
+| `Principal` | Tenant-bound human, agent, or administrator identity. | Every protected request is resolved to an active identity and role; tenant ownership is part of resource lookups. |
+| `CapabilityGrant` | Signed root or delegated authority with actions, resources, limit, expiry, and parent. | Authorization checks walk the live chain, enforce attenuation and conserved usage, and honor revocation/expiry. |
+| `Operation` | A prepared protected effect and its state, dependency versions, amount, destination, and digest. | Approval is attached to a specific effect; commit revalidates dependencies before applying it. |
+| `Invoice`, `Vendor`, `Budget`, `FinanceAccount` | Synthetic business resources and shared accounting limits/balances. | Tenant-scoped mutations and database checks preserve the demo's accounting invariants. |
+| `ProtectedDocument`, versions, shares, teams | Versioned content metadata and exact, recipient-scoped disclosure paths. | Owner-defined field projections, bounded reads, membership, and signed disclosure receipts limit and record release. |
+| `ExecutionReceipt`, `AuditEvent`, `EvidenceCheckpoint` | Signed operation outcome and tamper-evident history. | Independent tools can validate signatures and chain consistency; an external retained checkpoint is needed to detect rollback against an older valid history. |
+| `DemoSession` | Short-lived demo-only agent or approver login. | Stores a token digest, binds a session to a principal/tenant/role, expires it, and supports revocation. It is not an admin identity. |
+
+## Standards and agent ecosystem
+
+Secura targets the NDSS SafeOSE '27 Open-Source AI Security Hackathon, primarily **Focus Area 03: Security functions at unified control points**. The core protected-action enforcement runs at a trusted tool/resource boundary; NLIP provides an interoperable message interface. Area 06, single-agent access control and cross-agent privilege delegation, is a closely related part of the implementation.
+
+The [published hackathon criteria](https://safe-ose.github.io/hackathons.html#top) assign 10% to problem definition, 20% to ecosystem-grounded use, 30% to design and implementation, 25% to evaluation, and 15% to reproducibility and clarity. Secura maps to them as follows:
+
+| Criterion | Secura contribution | Evidence and boundary |
+| --- | --- | --- |
+| Problem definition — 10% | Explicit trust boundary and protected-effect invariant. | [Master plan](docs/SECURA_HACKATHON_MASTER_PLAN.md), this README, and [ETHICS.md](ETHICS.md). |
+| Ecosystem use — 20% | NLIP discovery and structured actions, plus HTTP/MCP and framework adapters. | [NLIP status](docs/NLIP_CONFORMANCE.md) documents tested behavior and open interoperability work. Secura does **not** claim full ECMA-430/431/434 conformance. |
+| Design and implementation — 30% | Tenant-scoped API, authorization kernel, PostgreSQL transactions, approval UI, protected documents, and signed evidence. | Runnable Compose app, unit/integration tests, and deterministic agent adapters. |
+| Evaluation — 25% | Core scenarios, control ablations, concurrency/revocation races, crash recovery, protocol vectors, and recorded performance lanes. | Reproduction steps and scope are in [deployment/evaluation docs](docs/SECURA_COMPOSE.md), [competitive review](docs/COMPETITIVE_REVIEW_SAFE_OSE_2027.md), and `artifacts/evaluation/`. Several broader/adaptive and cross-project comparisons remain open. |
+| Reproducibility and clarity — 15% | Pinned local stack, setup instructions, screenshots, structured reports, signatures, and offline verification. | This repository is the runnable artifact. The author-recorded 3–5 minute demo video is a separate submission deliverable and is not included here yet. |
+
+Secura advertises its application contract through `POST /nlip` and a versioned `secura-actions.v1` schema. The official Python NLIP client has completed certificate-verified discovery against the local gateway and received the advertised action catalog. Authenticated protected-action interoperability with that upstream client remains unverified because its transport interface currently lacks the required header hook. See [the NLIP conformance matrix](docs/NLIP_CONFORMANCE.md) for exact coverage; a successful discovery exchange is not a full standards-conformance claim.
+
+## Evaluation and evidence
+
+Run checks from the repository root. The CI workflow installs runtime, test, and optional AgentDojo adapter dependencies before running the offline suite.
+
+```powershell
+# Deterministic offline unit/regression suite
+python -m pip install -r requirements.txt -r requirements-test.txt -r method_adapters/agentdojo/requirements.txt
+python -m pip install -e .
+python -m unittest discover -s tests -v
+
+# Frontend type-check and production bundle
+Push-Location web
+npm ci
+npm run build
+Pop-Location
+
+# After starting and seeding the local Compose stack
+& .\scripts\compose_secura.ps1 api-smoke
+& .\scripts\compose_secura.ps1 evaluate-core
+& .\scripts\compose_secura.ps1 verify-agent-isolation
+& .\scripts\compose_secura.ps1 framework-demos
+```
+
+The repository also includes focused scripts for competing payment requests, sibling-grant accounting, revocation/commit ordering, controlled process crashes, recovery gates, audit-bundle verification, admission limits, capability verification, and the official NLIP client. See `scripts/` and [the deployment guide](docs/SECURA_COMPOSE.md) before running database or recovery lanes; use the isolated/reproducible workflows they describe.
+
+The currently published signed core report records **13/13 deterministic scenarios** for its recorded source fingerprint. Its report, signature, and public key are under [`artifacts/evaluation/`](artifacts/evaluation/); verify them with `scripts/verify_secura_evaluation.py`. The report also records throughput and end-to-end p95 measurements for serial and concurrent workloads. Its 50 ms concurrent p95 target was **not met**. Treat those numbers as results from the documented local environment, not as a service-level guarantee. The [master plan](docs/SECURA_HACKATHON_MASTER_PLAN.md) distinguishes measured results from uncompleted gates.
+
+Current verification of the checkout includes the offline Python suite, frontend production build and lint, and live local Compose/API/browser flows. The README badge links to the latest CI workflow; check its current run before relying on the cross-platform result.
+
+## Scope and limitations
+
+Secura is an active research and engineering project, not a production financial service. Honest boundaries are part of the security design:
+
+- The demo is local-only and synthetic. No payment rail is connected; an accounting entry is not a bank transfer.
+- Only paths with a documented assurance profile inherit a particular execution guarantee. A best-effort remote tool call is not made atomic by Secura.
+- NLIP behavior has targeted test vectors and a tested discovery path, but full ECMA-430/431/434 conformance is not claimed.
+- The official NLIP client's authenticated protected-action interoperability, complete modality coverage, and broader independent-client interoperability remain open.
+- The recorded evaluations are scoped to their stated scenarios and environments. They are not a complete reproduction of every benchmark paper or an apples-to-apples comparison of whole competing systems. Broader held-out/adaptive attacks, benign-utility studies, and fair direct competitor integrations remain open.
+- The documented local throughput target is unmet. Multi-replica production quotas, public TLS operations, managed key custody, offsite recovery, remote audit witnessing, retention policy, and production incident operations need additional work.
+- A reviewer-run local Compose demonstration is available; no public hosted demo is maintained. The author-recorded 3–5 minute pitch-and-demo video is not yet available.
+- A strong local test run does not close the outstanding release, provenance, and independent-review gates listed in the [master plan](docs/SECURA_HACKATHON_MASTER_PLAN.md).
+
+Do not use this project with real funds, real secrets, or an internet-exposed production workload without a separately reviewed deployment, threat model, and operational design.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `src/secura/` | Product API, policy/capability logic, document sharing, ledger, evidence, and protocol handlers. |
+| `web/` | React/TypeScript console. |
+| `alembic/` | Database migrations. |
+| `integrations/`, `agent/` | Client, MCP, AG2, and LangGraph integrations. |
+| `tests/` | Offline tests, protocol vectors, and regression coverage. |
+| `scripts/` | Demo orchestration, verification, evaluation, performance, concurrency, and recovery tools. |
+| `experiments/`, `method_adapters/`, `rebuttal/` | Benchmark integrations and research evaluations. |
+| `spec/`, `docs/` | Protocol contracts, architecture, deployment, reproducibility, limitations, and provenance. |
+| `paper/` | Hackathon paper draft. |
+
+## Documentation index
+
+- [Local deployment and evaluation](docs/SECURA_COMPOSE.md)
+- [Hackathon master plan and remaining gates](docs/SECURA_HACKATHON_MASTER_PLAN.md)
+- [Submission draft](docs/SECURA_SUBMISSION_DRAFT.md)
+- [NLIP conformance status](docs/NLIP_CONFORMANCE.md)
+- [Threat, ethics, and use limitations](ETHICS.md)
+- [Implementation provenance](docs/PROVENANCE.md)
+- [Mechanism-to-code map](docs/paper_to_code.md)
+- [Competitive review and comparison boundaries](docs/COMPETITIVE_REVIEW_SAFE_OSE_2027.md)
+- [Agent integrations](docs/integrations.md)
+- [Legacy research demo quickstart](docs/quickstart.md)
+
+## Attribution and license
+
+Secura builds on the SecureClaw research runtime by Yuhan Ma and Stefan Schmid. The upstream source is [ponyyuhan/SecureClaw](https://github.com/ponyyuhan/SecureClaw), and the research paper is [SecureClaw: Clawing Back Control of LLM Agents](https://openreview.net/forum?id=0omFi3ZiBf). The project retains upstream MIT licensing and attribution. Secura-specific code, product workflows, tests, and evaluations are described in the [provenance record](docs/PROVENANCE.md); the README does not imply that inherited mechanisms originated in Secura.
 
 ```bibtex
 @inproceedings{ma2026secureclaw,
@@ -115,5 +278,4 @@ This project is derived from the SecureClaw research runtime. Please retain the 
 }
 ```
 
-See [CITATION.cff](CITATION.cff) for machine-readable citation metadata, [LICENSE](LICENSE) for the upstream MIT terms, and [source provenance](docs/PROVENANCE.md) for the derivative-work boundary. Third-party components keep their original licenses; see [third-party attribution](experiments/THIRD_PARTY.md) and adapter notices.
-
+See [LICENSE](LICENSE), [CITATION.cff](CITATION.cff), and [third-party notices](experiments/THIRD_PARTY.md). Keep upstream and third-party license notices with redistributed components.

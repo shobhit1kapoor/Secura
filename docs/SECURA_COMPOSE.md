@@ -35,6 +35,8 @@ From the Secura checkout, run:
 
 The script creates random database credentials and the signing key under `%LOCALAPPDATA%\Secura\compose-runtime`, outside the OneDrive checkout, then builds the pinned images, applies migrations, waits for service health, exports the local root CA, and prints its SHA-256 fingerprint. The console is served at `https://localhost:8443` by default; set a different port with the script's `-HttpsPort` parameter.
 
+The local Compose API enables one-click demo entry only for the synthetic `secura-demo` tenant. **Launch demo** creates random, four-hour agent and approver sessions; the database stores only their SHA-256 digests, and signing out revokes both. Neither session is an administrator token, and the endpoint returns not-found when demo mode is disabled. Keep `SECURA_DEMO_MODE` off for any deployment that can access non-demo data. Token sign-in remains available for the separate agent, approver, and administrator identities.
+
 The local CA is not automatically installed in Windows trust stores. Review the printed fingerprint and exported certificate first. To trust it for the current Windows user, run:
 
 ```powershell
@@ -52,6 +54,8 @@ On a new local database, seed the synthetic principals and resources once:
 ```
 
 Seeding refuses to run if the database already contains principals. The script generates local-only credentials and stores them in `%LOCALAPPDATA%\Secura\compose-runtime\demo-tokens.json`, protected by the runtime directory's user-only ACL. The file is outside the checkout; do not copy it into the repository or share it. The demo uses synthetic resources and does not move money or send external messages.
+
+Open the console at `https://localhost:8443` and choose **Launch the interactive demo** to enter the synthetic approval workspace without token setup, with a quick switch between the demo agent and approver. Use **Sign in** to enter a local token when you need to demonstrate another principal. This is an interactive local preview, not a public production login.
 
 ## Isolated reference agent
 

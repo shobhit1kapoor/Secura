@@ -3,14 +3,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 from pathlib import Path
 from typing import Annotated, Literal
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from .assurance import ASSURANCE_PROFILES, invoice_payment_profile, invoice_reversal_profile
@@ -33,7 +34,7 @@ from .finance import (
     list_vendors, update_vendor,
 )
 from .kernel import Denied, approve_payment, commit_payment, deny_payment, prepare_payment, prepare_reversal
-from .models import AuditEvent, Budget, CapabilityGrant, EvidenceCheckpoint, ExecutionReceipt, Invoice, Operation, Principal, ProtectedDocument, Vendor
+from .models import AuditEvent, Budget, CapabilityGrant, DemoSession, EvidenceCheckpoint, ExecutionReceipt, Invoice, Operation, Principal, ProtectedDocument, Vendor
 from .nlip import create_nlip_app
 from .recovery_epoch import RecoveryEpochError, read_marker, verify_active_epoch
 from .signing import active_key_id, verification_key_catalog, verification_key_record
@@ -200,6 +201,23 @@ def current_principal(authorization: Annotated[str | None, Header()] = None, ses
         raise HTTPException(status_code=401, detail={"code": "AUTH_REQUIRED"})
     digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     principal = session.scalar(select(Principal).where(Principal.token_digest == digest))
+    if principal is None and os.getenv("SECURA_DEMO_MODE") == "1":
+        demo_session = session.scalar(select(DemoSession).where(
+            DemoSession.token_digest == digest,
+            DemoSession.revoked_at.is_(None),
+        ))
+        if demo_session is not None:
+            now = datetime.now(timezone.utc)
+            expires_at = demo_session.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at > now:
+                principal = session.scalar(select(Principal).where(
+                    Principal.id == demo_session.principal_id,
+                    Principal.tenant_id == demo_session.tenant_id,
+                    Principal.role == demo_session.role,
+                    Principal.active.is_(True),
+                ))
     if principal is None or not principal.active:
         raise HTTPException(status_code=401, detail={"code": "AUTH_REQUIRED"})
     return principal
@@ -748,6 +766,88 @@ def operation_receipt(operation_id: str, principal: PrincipalDep, session: Sessi
 @app.get("/api/v1/identity", response_model=PrincipalView)
 def identity(principal: PrincipalDep):
     return principal
+
+
+@app.post("/api/v1/demo/session", status_code=201)
+def create_demo_session(session: SessionDep, response: Response):
+    """Issue short-lived agent/approver sessions for one synthetic demo tenant."""
+    if os.getenv("SECURA_DEMO_MODE") != "1":
+        raise HTTPException(status_code=404, detail={"code": "DEMO_DISABLED"})
+    tenant_id = os.getenv("SECURA_DEMO_TENANT_ID", "").strip()
+    if not tenant_id:
+        raise HTTPException(status_code=503, detail={"code": "DEMO_UNAVAILABLE"})
+    try:
+        ttl_seconds = int(os.getenv("SECURA_DEMO_SESSION_TTL_SECONDS", "14400"))
+    except ValueError:
+        ttl_seconds = 0
+    if not 300 <= ttl_seconds <= 43200:
+        raise HTTPException(status_code=503, detail={"code": "DEMO_UNAVAILABLE"})
+
+    principals = session.scalars(select(Principal).where(
+        Principal.tenant_id == tenant_id,
+        Principal.name.in_(("Procurement Agent", "Demo Approver")),
+        Principal.role.in_(("agent", "approver")),
+        Principal.active.is_(True),
+    )).all()
+    principal_by_name = {principal.name: principal for principal in principals}
+    if set(principal_by_name) != {"Procurement Agent", "Demo Approver"}:
+        raise HTTPException(status_code=503, detail={"code": "DEMO_UNAVAILABLE"})
+
+    now = datetime.now(timezone.utc)
+    session.execute(delete(DemoSession).where(
+        (DemoSession.expires_at <= now) | DemoSession.revoked_at.is_not(None),
+    ))
+    expires_at = now + timedelta(seconds=ttl_seconds)
+    demo_sessions = []
+    for principal in (principal_by_name["Procurement Agent"], principal_by_name["Demo Approver"]):
+        token = secrets.token_urlsafe(32)
+        session.add(DemoSession(
+            tenant_id=principal.tenant_id,
+            principal_id=principal.id,
+            role=principal.role,
+            token_digest=hashlib.sha256(token.encode("utf-8")).hexdigest(),
+            created_at=now,
+            expires_at=expires_at,
+        ))
+        demo_sessions.append({
+            "token": token,
+            "principal": {
+                "id": principal.id,
+                "tenant_id": principal.tenant_id,
+                "name": principal.name,
+                "role": principal.role,
+            },
+        })
+    session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return {
+        "expires_at": expires_at.isoformat(),
+        "sessions": demo_sessions,
+        "demo": True,
+        "data_mode": "synthetic",
+    }
+
+
+@app.delete("/api/v1/demo/session", status_code=204)
+def revoke_demo_session(
+    principal: PrincipalDep,
+    session: SessionDep,
+    authorization: Annotated[str | None, Header()] = None,
+):
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization[7:].strip()
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        demo_session = session.scalar(select(DemoSession).where(
+            DemoSession.token_digest == digest,
+            DemoSession.principal_id == principal.id,
+            DemoSession.tenant_id == principal.tenant_id,
+            DemoSession.revoked_at.is_(None),
+        ))
+        if demo_session is not None:
+            demo_session.revoked_at = datetime.now(timezone.utc)
+            session.commit()
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/v1/integrations/profiles")

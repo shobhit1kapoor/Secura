@@ -1,0 +1,85 @@
+\documentclass[sigconf,nonacm]{acmart}
+\settopmatter{printacmref=false,printfolios=true}
+\acmConference[SafeOSE '27 Hackathon]{NDSS Workshop on Security, Privacy, and Trust in Open-Source Ecosystems and Standards}{March 2027}{Seoul, Republic of Korea}
+\title{Secura: Transaction-Bound Authorization for Protected Agent Operations at an NLIP Control Point}
+% Replace with the author's exact preferred public name before submission.
+\author{AUTHOR NAME TO CONFIRM}
+\affiliation{\institution{Affiliation omitted}}
+\renewcommand{\shortauthors}{AUTHOR NAME TO CONFIRM}
+\begin{document}
+\begin{abstract}
+An authenticated agent can still act on stale data, race with revocation, exceed a shared quota, or repeat a mutation after losing the response. Secura is an NLIP-facing security function for protected local operations. It combines attenuable authority, operation-specific approval, dependency freshness checks, shared-budget accounting, idempotent recovery, and signed outcome evidence around one PostgreSQL transaction. We evaluate the implementation through REST, NLIP, MCP, agent-framework, concurrency, revocation, crash-recovery, disclosure, and synthetic payment paths. The latest signed deterministic lane passed 13 of 13 scenarios and committed 1,200 balanced synthetic payment flows. In a 20-row effect-level control lab, Secura rejected the tested stale-destination and changed-amount effects while four reduced controls executed those cases; this is a mechanism demonstration, not a population estimate or comparison with named projects. At 20 concurrent clients, measured full-flow p95 was 1.29--1.46 seconds, above the 50 ms target. These results support a bounded claim about mediated local state transitions, not arbitrary remote effects, full NLIP conformance, or production readiness.
+\end{abstract}
+\keywords{AI agent security, NLIP, authorization, capability delegation, transaction integrity, audit evidence}
+\maketitle
+
+\section{Problem and scope}
+Agent tool authorization is often checked before a tool call, while the resource, policy, or authority can change before the resulting effect. Concurrent agents can also spend the same shared quota, and a retry after response loss can duplicate a mutation. Secura asks whether an NLIP-facing control point can conserve hierarchical shared authority while binding authorization, current dependencies, and a protected local effect to one serialized transaction.
+
+We target SafeOSE '27 Focus Area 03: security functions at NLIP ingress, egress, or the tool/model boundary. The enforcement decision uses only the received message, recorded local state, and explicit policy; it does not inspect hidden model reasoning. Secura's delegation mechanisms support that single control point and are not a separate contribution. The event asks for realistic attacks, effectiveness, false alarms, runtime cost, and limitations [1].
+
+We do not claim novelty for commit-time authorization, delegation, revocation, idempotency, signatures, or tool-call mediation individually. The contribution is an implementation and evaluation of their composition around a class of local transactional effects, with a reproducible evidence package.
+
+\section{Threat model and guarantee}
+We consider authenticated but untrusted agents, compromised or confused agent processes, malformed or ambiguous messages, concurrent sibling agents, stale requests, grant/principal revocation, retries after response loss, and process death around database commit. Attempts may target shared quotas, resource versions, or disclosure projections.
+
+The trusted computing base includes the Secura API/NLIP service, PostgreSQL transaction and locking behavior, resource adapter, host/container configuration, and signing-key custody. We do not establish security against a compromised host, database superuser, malicious administrator, stolen signing key, or defects in the runtime, database, or TLS stack.
+
+For operations marked \texttt{native\_transactional}, Secura locks and refreshes relevant authority, budget, identity, resource, and dependency rows, then revalidates scope, expiry, revocation, versions, approval, and idempotency inside the transaction that records the local effect. Usage accounting, mutation, audit linkage, and outcome commit or roll back together. Repeating an idempotency key for the same operation returns the saved result. A receipt can be checked against retained public keys and exported evidence.
+
+This boundary does not make arbitrary remote effects atomic. Integrations declare one of four effect classes: native transactional, mediated idempotent remote, mediated best effort, or unmediated. The payment demo changes a synthetic local ledger; it does not move money. A disclosure control can restrict what Secura sends, but cannot recall plaintext already seen by a recipient.
+
+\section{Design and implementation}
+Secura exposes a shared enforcement kernel through REST and an NLIP adapter. The reference stack uses FastAPI, SQLAlchemy, Alembic, PostgreSQL, a React operator interface, and a TLS gateway. Agents do not receive database credentials or signing-key material. Reference, AG2, and LangGraph clients use isolated containers and reach the service through the gateway.
+
+An administrator issues a scoped root capability. An agent may attenuate it to a resource, action, purpose, time window, and quota. Sensitive operations follow prepare, separate approval, and commit. At commit, Secura refreshes and locks the relevant state before checking the prepared effect again. Payment commits update the synthetic invoice and balanced journal while charging the authority chain in the same transaction. Document releases use immutable versions, schema-aware projections, recipient-bound shares, quotas, and signed disclosure receipts. Same-key retries return the recorded release rather than reading a newer version.
+
+The NLIP adapter implements the tested ECMA-430/431 envelope and HTTP behaviors, including case-insensitive fields, collision rejection, token echo, control responses, bounds on body/depth, and English-text fallback. The official Python client completed certificate-verified discovery and token round-trip, but its transport-header limitation prevented authenticated protected-action interoperability in that check. Secura does not claim full NLIP or ECMA-434 security-profile conformance [2--4].
+
+Audit events and receipts are signed. A standalone verifier checks report bytes, source/run metadata, trusted key identity, and the detached Ed25519 signature without database access or private keys. An external checkpoint can detect database-only rollback when the trusted anchor is retained separately. It cannot protect against an attacker replacing the database, anchor, and signing keys together.
+
+\section{Evaluation}
+\subsection{Reproducibility and coverage}
+The published artifact records one local deterministic run (13/13 scenarios, no failures or incomplete runs) and a source fingerprint. Scenarios cover REST/NLIP and MCP paths, delegated operations, approval separation, shared-budget and sibling-authority races, revocation orderings, payment and disclosure crash windows, audit-anchor rollback, and load. A disclosure canary is checked across tested document metadata, REST/NLIP releases, share metadata and retrieval, version history, and signed audit export. Comparable broad coverage for logs, MCP/UI output, and every sensitive resource family remains open.
+
+The lane committed 1,200 synthetic payment flows once; all journal entries balanced and receipt signatures verified. A 20-row control lab compared Secura with four deliberately reduced mechanisms over benign local effects, stale destination, changed amount, and revocation. Secura allowed the five tested benign effects and denied stale-destination and changed-amount effects. Reduced controls executed those stale effects; the freshness-only variant also failed the tested revocation case. This Secura-authored deterministic sample explains mechanism behavior; it is neither a statistical false-accept estimate nor an independently reproduced comparison with named competitor projects.
+
+Two bounded state models complement runtime schedules. The payment model explored 823,009 generated (201,360 distinct) states to depth 20; the disclosure model explored 61,683 generated (8,636 distinct) states to depth 15. Their invariants passed. They abstract database transaction and lock behavior and do not prove the implementation or PostgreSQL correct.
+
+\subsection{Runtime cost}
+Each repetition measured 40 synthetic payment flows; concurrent cases used 20 clients. Each flow prepared, separately approved, and committed over the certificate-verified gateway. Fixture setup and final verification were outside the timed interval. The evaluator checked every effect, balanced journal, grant/budget spend, and receipt signature.
+\begin{table}[t]
+\caption{Latest signed local benchmark (median of repetitions).}
+\label{tab:performance}
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Workload & Effects/s & Full-flow p95 (ms) \\
+\midrule
+Serial control & 11.546 & 100.756 \\
+20 clients, shared grant & 16.702 & 1,463.093 \\
+20 clients, per-worker grants & 17.359 & 1,294.873 \\
+\bottomrule
+\end{tabular}
+\end{table}
+The 50 ms concurrent p95 target was not met. The lock diagnostic sampled PostgreSQL 316 times and observed 10,893 blocked-backend samples. These approximate polling observations are not lock durations, and polling adds load. Results are from one local setup; they do not establish cross-machine performance or population-level confidence intervals.
+
+\subsection{Relation to existing work}
+Commit-time authorization and sink-side enforcement are prior art. CTA studies current justification for exact effects at commit, while ACLE-MCP binds remote MCP execution to attested workload state and an invocation-scoped lease [5,6]. NLIP-Warrant and Tether provide relevant delegation context. Their boundaries and threat models differ from Secura's local transaction; the published artifacts do not provide an apples-to-apples superiority result. Other hackathon projects address provenance, state integrity, receipts, privacy flow, or control-point security. Our claim is deliberately about the evaluated composition, not a general ranking.
+
+\section{Limitations and conclusion}
+Important gaps remain: authenticated protected-action interoperability with the official NLIP client; disclosure canaries across logs, MCP, UI, and all sensitive resource families; held-out and adaptive attacks; larger benign-utility and approval-burden studies; confidence intervals; and direct comparisons with aligned semantics. We did not run live-model experiments. Full operator UI verification stopped when the local browser rejected the development CA, so those paths are not claimed as browser-verified. The repository contains a reproducible local prototype, not a hosted production service or managed-key deployment.
+
+Secura binds current authorization and selected local effects to one transaction boundary and retains verifiable evidence of outcomes. The measured scenarios show this working for the covered prototype paths, while the concurrent latency target and broader evaluation gates remain unmet. Independent replication and the listed follow-up studies are needed to determine whether the composition offers a practical advantage over existing systems.
+
+\begin{thebibliography}{9}
+\bibitem{safeose} NDSS SafeOSE '27. Open-Source AI Security Hackathon: Focus Area 03, shared expectations, and judging criteria. \url{https://safe-ose.github.io/hackathons.html#top}.
+\bibitem{ecma430} Ecma International. 2025. \emph{ECMA-430: Natural Language Interaction Protocol}. \url{https://ecma-international.org/publications-and-standards/standards/ecma-430/}.
+\bibitem{ecma431} Ecma International. 2025. \emph{ECMA-431: Binding of NLIP over HTTP/HTTPS}. \url{https://ecma-international.org/publications-and-standards/standards/ecma-431/}.
+\bibitem{ecma434} Ecma International. 2025. \emph{ECMA-434: Security profiles for NLIP}. \url{https://ecma-international.org/publications-and-standards/standards/ecma-434/}.
+\bibitem{cta} I. Santos-Grueiro. 2026. Temporary Authority, Permanent Effects: Commit-Time Authorization for LLM Agents. arXiv:2607.10487. \url{https://arxiv.org/abs/2607.10487}.
+\bibitem{acle} Z. Ding et al. 2026. ACLE-MCP: Attested Capability Leases for Execution-Time Trust in Remote LLM Tool Use. arXiv:2609.02690. \url{https://arxiv.org/abs/2609.02690}.
+\bibitem{secura} Secura authors. 2026. Source code, signed local evaluation report, detached signature, public key, and reproduction instructions. \url{https://github.com/shobhit1kapoor/Secura}.
+\end{thebibliography}
+\end{document}

@@ -109,6 +109,13 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "The Secura TLS stack did not become healthy. Check: docker compose -f docker-compose.secura-stack.yml logs"
         }
+        $demoTokensPath = Join-Path $runtimeRoot "demo-tokens.json"
+        if (Test-Path -LiteralPath $demoTokensPath) {
+            & docker compose -f $composeFile exec -T secura-api python scripts/ensure_demo_scenario.py
+            if ($LASTEXITCODE -ne 0) {
+                throw "The local Secura stack is healthy, but its synthetic approval scenario could not be prepared. Check: docker compose -f docker-compose.secura-stack.yml logs secura-api"
+            }
+        }
         $caExport = & docker compose -f $composeFile cp secura-proxy:/data/caddy/pki/authorities/local/root.crt $caPath 2>&1
         if ($LASTEXITCODE -ne 0) {
             throw "The local Caddy root certificate could not be exported: $caExport"

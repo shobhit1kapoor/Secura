@@ -55,6 +55,10 @@ services:
       SECURA_SIGNING_KEY_PATH: /var/lib/secura/signing/secura-ed25519.key
       SECURA_VERIFICATION_KEYS_DIR: /var/lib/secura/verification-keys
       SECURA_BOOTSTRAP_ENABLED: "0"
+      # Local synthetic-workspace shortcut. Keep disabled for non-demo data.
+      SECURA_DEMO_MODE: "1"
+      SECURA_DEMO_TENANT_ID: "secura-demo"
+      SECURA_DEMO_SESSION_TTL_SECONDS: "14400"
       SECURA_REQUIRE_RECOVERY_EPOCH: "1"
       SECURA_DEPLOYMENT_EPOCH_FILE: /var/lib/secura/recovery/deployment-epoch.json
     secrets:

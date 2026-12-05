@@ -10,6 +10,7 @@ from .capabilities import issue_root_grant
 from .documents import create_protected_document
 from .db import SessionLocal
 from .finance import initialize_finance_accounts
+from .kernel import prepare_payment
 from .models import Budget, Invoice, Principal, Vendor
 from .signing import create_signing_key
 
@@ -67,6 +68,10 @@ def main() -> None:
             session, issuer=admin, subject=agent, actions={"invoice.pay", "invoice.read"},
             resources={"invoice-001"}, limit_minor=500000,
             expires_at=datetime.now(timezone.utc) + timedelta(days=365 * 5),
+        )
+        prepare_payment(
+            session, principal=agent, invoice_id="invoice-001",
+            idempotency_key="secura-demo-initial-approval-001",
         )
         issue_root_grant(
             session, issuer=admin, subject=agent, actions={"document.read"},
