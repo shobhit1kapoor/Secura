@@ -2,6 +2,8 @@
 
 This deployment runs Secura's React console, FastAPI/NLIP service, PostgreSQL, database migrations, and a Caddy HTTPS gateway in Docker. It is intended for a reproducible local demonstration with synthetic data, not a public production service.
 
+The decision and prerequisites for a future public HTTPS demo are recorded in [HTTPS_DEPLOYMENT_DECISION.md](HTTPS_DEPLOYMENT_DECISION.md).
+
 ## Requirements
 
 - Windows with PowerShell and Docker Desktop using Linux containers.
